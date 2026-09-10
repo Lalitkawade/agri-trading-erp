@@ -40,7 +40,7 @@ export default function LoginPage() {
         <div className="text-center mb-8 flex flex-col items-center">
           <div className="bg-white w-20 h-20 sm:w-24 sm:h-24 rounded-2xl flex justify-center items-center mb-4 sm:mb-6 shadow-md border border-slate-100 p-2">
             <img 
-              src="/Images/Durvalakashi%20Trading%20Company%20Logo.jpeg" 
+              src="/Images/dtc-logo.jpeg" 
               alt="Durvalakashi Trading Company Logo" 
               className="h-full w-full object-contain" 
             />
