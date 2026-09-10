@@ -1,0 +1,118 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Farmer {
+  id        String   @id @default(uuid())
+  name      String
+  phone     String?
+  village   String?
+  balance   Float    @default(0) // Positive means we owe them, negative means they took excess advance
+  purchases Purchase[]
+  advances  AdvancePayment[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Agent {
+  id          String   @id @default(uuid())
+  name        String
+  phone       String?
+  location    String?
+  balance     Float    @default(0) // Positive means they owe us
+  consignments AgentConsignment[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Customer {
+  id        String   @id @default(uuid())
+  name      String
+  phone     String?
+  balance   Float    @default(0) // Positive means they owe us
+  sales     DirectSale[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Commodity {
+  id          String   @id @default(uuid())
+  name        String   // Onion, Makka, Tur
+  unit        String   // Kg, Quintal
+  currentStock Float   @default(0)
+  purchases   Purchase[]
+  sales       DirectSale[]
+  consignments AgentConsignment[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Purchase {
+  id            String    @id @default(uuid())
+  date          DateTime  @default(now())
+  farmerId      String
+  farmer        Farmer    @relation(fields: [farmerId], references: [id])
+  commodityId   String
+  commodity     Commodity @relation(fields: [commodityId], references: [id])
+  grossWeight   Float
+  wastePercent  Float     @default(0)
+  wasteWeight   Float     @default(0)
+  netWeight     Float
+  unitPrice     Float
+  totalAmount   Float
+  paidAmount    Float     @default(0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model AdvancePayment {
+  id            String    @id @default(uuid())
+  date          DateTime  @default(now())
+  farmerId      String
+  farmer        Farmer    @relation(fields: [farmerId], references: [id])
+  amount        Float
+  notes         String?
+  createdAt     DateTime  @default(now())
+}
+
+model DirectSale {
+  id            String    @id @default(uuid())
+  date          DateTime  @default(now())
+  customerId    String
+  customer      Customer  @relation(fields: [customerId], references: [id])
+  commodityId   String
+  commodity     Commodity @relation(fields: [commodityId], references: [id])
+  weight        Float
+  unitPrice     Float
+  totalAmount   Float
+  receivedAmount Float    @default(0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model AgentConsignment {
+  id              String    @id @default(uuid())
+  date            DateTime  @default(now())
+  agentId         String
+  agent           Agent     @relation(fields: [agentId], references: [id])
+  commodityId     String
+  commodity       Commodity @relation(fields: [commodityId], references: [id])
+  weightSent      Float
+  freightCost     Float     @default(0)
+  isSettled       Boolean   @default(false)
+  // Settlement Details
+  settlementDate  DateTime?
+  salePrice       Float?
+  grossRevenue    Float?
+  commissionPct   Float?
+  commissionAmt   Float?
+  netRevenue      Float?
+  receivedAmount  Float     @default(0)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}

@@ -1,0 +1,2 @@
+ALTER TABLE public.sales ADD COLUMN IF NOT EXISTS godown TEXT;
+ALTER TABLE public.consignments ADD COLUMN IF NOT EXISTS godown TEXT;
