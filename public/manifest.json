@@ -1,6 +1,6 @@
 {
-  "name": "Agri Trading ERP",
-  "short_name": "AgriERP",
+  "name": "DTC ERP",
+  "short_name": "DTC ERP",
   "description": "End-to-End Agricultural Commodity Trading Management System",
   "start_url": "/",
   "display": "standalone",
@@ -8,14 +8,16 @@
   "theme_color": "#16a34a",
   "icons": [
     {
-      "src": "/icon-192x192.png",
+      "src": "/Images/dtc-logo.jpeg",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/jpeg",
+      "purpose": "any maskable"
     },
     {
-      "src": "/icon-512x512.png",
+      "src": "/Images/dtc-logo.jpeg",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/jpeg",
+      "purpose": "any maskable"
     }
   ]
 }

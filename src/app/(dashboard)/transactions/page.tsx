@@ -13,7 +13,7 @@ import PrintInvoice from "@/components/PrintInvoice";
 type TabType = "Purchases" | "Sales" | "Consignments";
 
 export default function TransactionsPage() {
-  const { settleConsignment } = useStore();
+  const { farmers, customers, agents, purchases: pData, sales: sData, consignments: cData, settleConsignment } = useStore();
   const [activeTab, setActiveTab] = useState<TabType>("Purchases");
   const [isPending, startTransition] = useTransition();
   const [refreshKey, setRefreshKey] = useState(0);
@@ -82,136 +82,107 @@ export default function TransactionsPage() {
     return `${yyyy}-${mm}` === filterYYYYMM;
   }, []);
 
-  // --- Data State ---
-  const [purchases, setPurchases] = useState<any[]>([]);
-  const [sales, setSales] = useState<any[]>([]);
-  const [consignments, setConsignments] = useState<any[]>([]);
-  const [consignmentsPLByMonth, setConsignmentsPLByMonth] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Map relationships for display
+  const farmerMap = useMemo(() => new Map((farmers || []).map(f => [f.id, f.name])), [farmers]);
+  const customerMap = useMemo(() => new Map((customers || []).map(c => [c.id, c])), [customers]);
+  const agentMap = useMemo(() => new Map((agents || []).map(a => [a.id, a.name])), [agents]);
 
-  // Fetch data
-  useEffect(() => {
-    async function loadData() {
-      try {
-        const [
-          { data: pData },
-          { data: sData },
-          { data: cData },
-          { data: farmers },
-          { data: customers },
-          { data: agents }
-        ] = await Promise.all([
-          supabase.from("purchases").select("*").order("date", { ascending: false }),
-          supabase.from("sales").select("*, customer_id, invoice_no, date, commodity, quantity, unit, rate, total_amount, status, created_at, advance_received, net_receivable").order("date", { ascending: false }),
-          supabase.from("consignments").select("*").order("date", { ascending: false }),
-          supabase.from("farmers").select("id, name"),
-          supabase.from("customers").select("*"),
-          supabase.from("agents").select("id, name")
-        ]);
+  const extractTime = (isoString?: string) => {
+    if (!isoString) return "";
+    const d = new Date(isoString);
+    return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+  };
 
-        // Map relationships for display
-        const farmerMap = new Map((farmers || []).map(f => [f.id, f.name]));
-        const customerMap = new Map((customers || []).map(c => [c.id, c]));
-        const agentMap = new Map((agents || []).map(a => [a.id, a.name]));
+  const purchases = useMemo(() => {
+    return (pData || []).map(p => ({
+      id: p.receipt_no,
+      date: p.date,
+      time: extractTime(p.created_at),
+      farmer: farmerMap.get(p.farmer_id) || "Unknown",
+      commodity: p.commodity,
+      gross: p.gross_weight,
+      unit: p.unit || "Kgs",
+      waste: p.expected_waste,
+      rate: p.unit_price || 0,
+      amount: p.total_amount,
+      netPayable: p.net_payable !== undefined ? p.net_payable : p.total_amount
+    }));
+  }, [pData, farmerMap]);
 
-        const extractTime = (isoString?: string) => {
-          if (!isoString) return "";
-          const d = new Date(isoString);
-          return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
-        };
+  const sales = useMemo(() => {
+    return (sData || []).map(s => {
+      const cust = customerMap.get(s.customer_id);
+      return {
+        id: s.invoice_no,
+        date: s.date,
+        time: extractTime(s.created_at),
+        customer: cust ? cust.name : "Unknown",
+        customerData: cust || {},
+        commodity: s.commodity,
+        quantity: s.quantity,
+        unit: s.unit || "Qtl",
+        rate: s.rate || 0,
+        amount: s.total_amount,
+        status: s.status || 'Pending',
+        advanceReceived: s.advance_received || 0,
+        netReceivable: s.net_receivable !== undefined ? s.net_receivable : s.total_amount,
+        brokerName: s.broker_name,
+        vehicleOwner: s.vehicle_owner,
+        vehicleNo: s.vehicle_no,
+        transportName: s.transport_name,
+        driverName: s.driver_name,
+        driverMobile: s.driver_mobile,
+        licenseNo: s.driver_license
+      };
+    });
+  }, [sData, customerMap]);
 
-        setPurchases((pData || []).map(p => ({
-          id: p.receipt_no,
-          date: p.date,
-          time: extractTime(p.created_at),
-          farmer: farmerMap.get(p.farmer_id) || "Unknown",
-          commodity: p.commodity,
-          gross: p.gross_weight,
-          unit: p.unit || "Kgs",
-          waste: p.expected_waste,
-          rate: p.unit_price || 0,
-          amount: p.total_amount,
-          netPayable: p.net_payable !== undefined ? p.net_payable : p.total_amount
-        })));
+  const consignments = useMemo(() => {
+    return (cData || []).map(c => ({
+      id: c.dispatch_no,
+      date: c.date,
+      time: extractTime(c.created_at),
+      agent: agentMap.get(c.agent_id) || "Unknown",
+      commodity: c.commodity,
+      quantity: c.quantity,
+      unit: c.unit,
+      status: c.status,
+      estValue: c.net_realization || c.gross_sale || 0,
+      vehicleNo: c.vehicle_no,
+      transporter: c.transporter,
+      freightCost: c.freight_cost
+    }));
+  }, [cData, agentMap]);
 
-        setSales((sData || []).map(s => {
-          const cust = customerMap.get(s.customer_id);
-          return {
-            id: s.invoice_no,
-            date: s.date,
-            time: extractTime(s.created_at),
-            customer: cust ? cust.name : "Unknown",
-            customerData: cust || {},
-            commodity: s.commodity,
-            quantity: s.quantity,
-            unit: s.unit || "Qtl",
-            rate: s.rate || 0,
-            amount: s.total_amount,
-            status: s.status || 'Pending',
-            advanceReceived: s.advance_received || 0,
-            netReceivable: s.net_receivable !== undefined ? s.net_receivable : s.total_amount,
-            brokerName: s.broker_name,
-            vehicleOwner: s.vehicle_owner,
-            vehicleNo: s.vehicle_no,
-            transportName: s.transport_name,
-            driverName: s.driver_name,
-            driverMobile: s.driver_mobile,
-            licenseNo: s.driver_license
-          };
-        }));
+  const consignmentsPLByMonth = useMemo(() => {
+    const plMap = new Map<string, any[]>();
+    (cData || []).forEach(c => {
+      if (!c.date || c.status !== 'Settled') return;
+      const month = c.date.substring(0, 7); // YYYY-MM
+      const plItem = {
+        id: c.dispatch_no,
+        date: c.date,
+        client: agentMap.get(c.agent_id) || "Unknown",
+        item: c.commodity,
+        qty: `${c.quantity} ${c.unit}`,
+        rawQty: c.quantity || 1,
+        grossSale: c.gross_sale || 0,
+        commPercent: c.commission_percent || 0,
+        netRealization: c.net_realization || 0,
+        costBasis: 0, // Would need cost tracking implementation
+        netPL: (c.net_realization || 0) - 0
+      };
+      if (!plMap.has(month)) plMap.set(month, []);
+      plMap.get(month)!.push(plItem);
+    });
+    
+    return Array.from(plMap.entries()).map(([month, items]) => ({
+      month,
+      consignments: items
+    })).sort((a, b) => b.month.localeCompare(a.month));
+  }, [cData, agentMap]);
 
-        setConsignments((cData || []).map(c => ({
-          id: c.dispatch_no,
-          date: c.date,
-          time: extractTime(c.created_at),
-          agent: agentMap.get(c.agent_id) || "Unknown",
-          commodity: c.commodity,
-          quantity: c.quantity,
-          unit: c.unit,
-          status: c.status,
-          estValue: c.net_realization || c.gross_sale || 0,
-          vehicleNo: c.vehicle_no,
-          transporter: c.transporter,
-          freightCost: c.freight_cost
-        })));
-
-        // Compute PL by month
-        const plMap = new Map<string, any[]>();
-        (cData || []).forEach(c => {
-          if (!c.date || c.status !== 'Settled') return;
-          const month = c.date.substring(0, 7); // YYYY-MM
-          const plItem = {
-            id: c.dispatch_no,
-            date: c.date,
-            client: agentMap.get(c.agent_id) || "Unknown",
-            item: c.commodity,
-            qty: `${c.quantity} ${c.unit}`,
-            rawQty: c.quantity || 1,
-            grossSale: c.gross_sale || 0,
-            commPercent: c.commission_percent || 0,
-            netRealization: c.net_realization || 0,
-            costBasis: 0, // Would need cost tracking implementation
-            netPL: (c.net_realization || 0) - 0
-          };
-          if (!plMap.has(month)) plMap.set(month, []);
-          plMap.get(month)!.push(plItem);
-        });
-        
-        const plArray = Array.from(plMap.entries()).map(([month, consignments]) => ({
-          month,
-          consignments
-        })).sort((a, b) => b.month.localeCompare(a.month));
-
-        setConsignmentsPLByMonth(plArray);
-
-      } catch (error) {
-        console.error("Failed to load transactions", error);
-      } finally {
-        setLoading(false);
-      }
-    }
-    loadData();
-  }, [isPurchaseModalOpen, isSaleModalOpen, isConsignmentModalOpen, refreshKey]); // Reload when modals close or refreshKey changes
+  const loading = false; // Synchronous from context
 
   // Apply filters
   const filteredPurchases = useMemo(() => 

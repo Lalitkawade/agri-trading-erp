@@ -16,7 +16,7 @@ const Icons = {
   Farmers: ({ active }: { active: boolean }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.5 : 2} strokeLinecap="round" strokeLinejoin="round" className={`w-[18px] h-[18px] ${active ? 'text-[#16A34A]' : 'text-slate-500 group-hover:text-slate-400'}`}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>,
   Agents: ({ active }: { active: boolean }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.5 : 2} strokeLinecap="round" strokeLinejoin="round" className={`w-[18px] h-[18px] ${active ? 'text-[#16A34A]' : 'text-slate-500 group-hover:text-slate-400'}`}><rect width="20" height="14" x="2" y="7" rx="2" ry="2" /><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" /></svg>,
   Customers: ({ active }: { active: boolean }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.5 : 2} strokeLinecap="round" strokeLinejoin="round" className={`w-[18px] h-[18px] ${active ? 'text-[#16A34A]' : 'text-slate-500 group-hover:text-slate-400'}`}><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7" /><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" /><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4" /><path d="M2 7h20" /><path d="M22 7v3a2 2 0 0 1-2 2v0a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 16 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 12 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 8 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 4 12v0a2 2 0 0 1-2-2V7" /></svg>,
-  Expenses: ({ active }: { active: boolean }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.5 : 2} strokeLinecap="round" strokeLinejoin="round" className={`w-[18px] h-[18px] ${active ? 'text-[#16A34A]' : 'text-slate-500 group-hover:text-slate-400'}`}><line x1="12" y1="1" x2="12" y2="23" /><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></svg>,
+  Expenses: ({ active }: { active: boolean }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.5 : 2} strokeLinecap="round" strokeLinejoin="round" className={`w-[18px] h-[18px] ${active ? 'text-[#16A34A]' : 'text-slate-500 group-hover:text-slate-400'}`}><path d="M6 3h12" /><path d="M6 8h12" /><path d="m6 13 8.5 8" /><path d="M6 13h3" /><path d="M9 13c6.667 0 6.667-10 0-10" /></svg>,
 };
 
 const navGroups = [
@@ -91,14 +91,14 @@ export default function Sidebar() {
         {!isCollapsed ? (
           <>
             <div className="bg-white w-[80px] h-[80px] rounded-[12px] flex justify-center items-center mb-3 shadow-sm transition-all duration-300">
-              <img src="/Images/Durvalakashi%20Trading%20Company%20Logo.jpeg" alt="Durvalakashi Trading Company Logo" className="h-[60px] w-auto object-contain" />
+              <img src="/Images/dtc-logo.jpeg" alt="Durvalakashi Trading Company Logo" className="h-[60px] w-auto object-contain" />
             </div>
             <h1 className="text-[20px] font-bold text-white leading-[1.2] whitespace-nowrap">Durvalakashi</h1>
             <p className="text-[#16A34A] text-[10px] sm:text-[11px] font-semibold tracking-[0.8px] uppercase mt-0.5 whitespace-nowrap">Trading Company</p>
           </>
         ) : (
           <div className="bg-white w-[48px] h-[48px] rounded-[8px] flex justify-center items-center shadow-sm transition-all duration-300">
-            <img src="/Images/Durvalakashi%20Trading%20Company%20Logo.jpeg" alt="Logo" className="h-[32px] w-auto object-contain" />
+            <img src="/Images/dtc-logo.jpeg" alt="Logo" className="h-[32px] w-auto object-contain" />
           </div>
         )}
       </div>

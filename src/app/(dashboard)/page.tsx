@@ -6,7 +6,7 @@ import { useStore } from "@/store/StoreContext";
 import { supabase } from "@/utils/supabase/client";
 
 export default function Dashboard() {
-  const { transactions, farmers, agents, customers, expenses, commodities } = useStore();
+  const { transactions, farmers, agents, customers, expenses, commodities, purchases, sales, consignments } = useStore();
   const [searchQuery, setSearchQuery] = useState("");
   const [showSearchResults, setShowSearchResults] = useState(false);
   const searchContainerRef = useRef<HTMLDivElement>(null);
@@ -35,18 +35,11 @@ export default function Dashboard() {
 
   useEffect(() => {
     async function loadStats() {
-      try {
-        const [
-          { data: pData },
-          { data: sData },
-          { data: cData },
-          { data: eData }
-        ] = await Promise.all([
-          supabase.from("purchases").select("*"),
-          supabase.from("sales").select("*"),
-          supabase.from("consignments").select("*"),
-          supabase.from("ledger_entries").select("*").eq('type', 'Expense')
-        ]);
+        // We no longer fetch from Supabase here. We use the global StoreContext.
+        const pData = purchases;
+        const sData = sales;
+        const cData = consignments;
+        const eData = expenses;
 
         let totalPurchases = 0;
         let totalSales = 0;
@@ -168,6 +161,68 @@ export default function Dashboard() {
           }
         });
 
+        const todayStr = new Date().toISOString().split('T')[0];
+        const dailyStockMap = new Map<string, { purchased: number, sold: number, wastage: number }>();
+
+        Array.from(stockMap.keys()).forEach(commodity => {
+          dailyStockMap.set(commodity, { purchased: 0, sold: 0, wastage: 0 });
+        });
+
+        (pData || []).forEach(p => {
+          if (p.date === todayStr) {
+            let weightInKg = Number(p.gross_weight || 0);
+            let wasteInKg = Number(p.expected_waste || 0);
+            if (p.unit === 'Qtl') { weightInKg *= 100; wasteInKg *= 100; }
+            else if (p.unit === 'Tonn') { weightInKg *= 1000; wasteInKg *= 1000; }
+            
+            const existing = dailyStockMap.get(p.commodity) || { purchased: 0, sold: 0, wastage: 0 };
+            existing.purchased += weightInKg;
+            existing.wastage += wasteInKg;
+            dailyStockMap.set(p.commodity, existing);
+          }
+        });
+
+        (sData || []).forEach(s => {
+          if (s.date === todayStr) {
+            let weightInKg = Number(s.quantity || 0);
+            if (s.unit === 'Qtl') weightInKg *= 100;
+            else if (s.unit === 'Tonn') weightInKg *= 1000;
+            
+            const existing = dailyStockMap.get(s.commodity) || { purchased: 0, sold: 0, wastage: 0 };
+            existing.sold += weightInKg;
+            dailyStockMap.set(s.commodity, existing);
+          }
+        });
+
+        (cData || []).forEach(c => {
+          if (c.date === todayStr) {
+            let weightInKg = Number(c.quantity || 0);
+            if (c.unit === 'Qtl') weightInKg *= 100;
+            else if (c.unit === 'Tonn') weightInKg *= 1000;
+            
+            const existing = dailyStockMap.get(c.commodity) || { purchased: 0, sold: 0, wastage: 0 };
+            existing.sold += weightInKg;
+            dailyStockMap.set(c.commodity, existing);
+          }
+        });
+
+        const computedDailyStock = Array.from(stockMap.entries()).map(([commodity, totalStock]) => {
+          const today = dailyStockMap.get(commodity) || { purchased: 0, sold: 0, wastage: 0 };
+          const current = totalStock.net;
+          const netToday = today.purchased - today.wastage - today.sold;
+          const opening = current - netToday;
+          
+          return {
+            commodity,
+            opening: Number(opening.toFixed(2)),
+            purchased: Number(today.purchased.toFixed(2)),
+            sold: Number(today.sold.toFixed(2)),
+            wastage: Number(today.wastage.toFixed(2)),
+            current: Number(current.toFixed(2)),
+            unit: "Kg"
+          };
+        });
+
         const sortedCommoditySales = Array.from(commoditySalesMap.entries())
           .map(([name, value]) => ({ name, value }))
           .sort((a, b) => b.value - a.value);
@@ -198,7 +253,7 @@ export default function Dashboard() {
           payable,
           receivable,
           stock: stockItems.length > 0 ? stockItems : [{name: "No Data", value: "0 units"}],
-          dailyStock: [], // Simplify for now
+          dailyStock: computedDailyStock,
           commoditySales: formattedCommoditySales,
           chartDataMap: {
             "7days": last7Days,
@@ -207,12 +262,10 @@ export default function Dashboard() {
             "custom": [] // Empty for now
           }
         });
-      } catch (err) {
-        console.error(err);
-      }
+      // End of loadStats
     }
     loadStats();
-  }, [farmers, customers]);
+  }, [farmers, customers, purchases, sales, consignments, expenses]);
 
   type StatItem = {
     name: string;
@@ -255,7 +308,7 @@ export default function Dashboard() {
       change: "--", 
       changeType: "neutral",
       icon: (
-        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-rose-600"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-rose-600"><path d="M6 3h12" /><path d="M6 8h12" /><path d="m6 13 8.5 8" /><path d="M6 13h3" /><path d="M9 13c6.667 0 6.667-10 0-10" /></svg>
       ),
       bgColor: "bg-rose-50",
       href: "/expenses"
@@ -266,7 +319,7 @@ export default function Dashboard() {
       change: "--", 
       changeType: "neutral",
       icon: (
-        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-600"><path d="M12 2v20"></path><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-600"><path d="M6 3h12" /><path d="M6 8h12" /><path d="m6 13 8.5 8" /><path d="M6 13h3" /><path d="M9 13c6.667 0 6.667-10 0-10" /></svg>
       ),
       bgColor: "bg-emerald-50"
     }
@@ -371,7 +424,7 @@ export default function Dashboard() {
       {/* Header Section */}
       <div className="bg-gradient-to-r from-[#0F172A] to-[#1E293B] rounded-[20px] p-8 mb-8 shadow-lg flex flex-col md:flex-row justify-between items-start md:items-center relative overflow-hidden">
         <div className="absolute right-0 top-0 opacity-10 pointer-events-none translate-x-1/4 -translate-y-1/4">
-           <svg width="300" height="300" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2v20"></path><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+           <svg width="300" height="300" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round"><path d="M6 3h12" /><path d="M6 8h12" /><path d="m6 13 8.5 8" /><path d="M6 13h3" /><path d="M9 13c6.667 0 6.667-10 0-10" /></svg>
         </div>
         <div className="relative z-10">
           <h1 className="text-[28px] md:text-[32px] font-bold text-white tracking-tight leading-tight mb-1">
@@ -479,7 +532,7 @@ export default function Dashboard() {
                     {globalSearchResults.transactions.map(tx => (
                       <Link key={tx.id} href="/transactions" className="flex justify-between items-center px-3 py-2 hover:bg-slate-50 rounded-lg group">
                         <div>
-                          <div className="text-sm font-semibold text-slate-700 group-hover:text-rose-600 transition-colors">{tx.id} • {tx.entity}</div>
+                          <div className="text-sm font-semibold text-slate-700 group-hover:text-rose-600 transition-colors">{tx.display_id || tx.id} • {tx.entity}</div>
                           <div className="text-xs text-slate-500">{tx.type} • {tx.date}</div>
                         </div>
                         <div className="text-sm font-bold text-slate-700">{tx.amount}</div>
@@ -499,7 +552,7 @@ export default function Dashboard() {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
           {primaryStats.map((stat) => {
             const inner = (
-              <div className={`bg-white p-3 sm:p-4 lg:p-5 rounded-[20px] shadow-[0_4px_20px_rgba(15,23,42,0.04)] border border-slate-100 flex items-center sm:items-start gap-2 sm:gap-4 hover:shadow-[0_8px_30px_rgba(15,23,42,0.08)] transition-all duration-300 h-full ${stat.href ? 'hover:border-slate-300 hover:-translate-y-0.5' : ''}`}>
+              <div className={`bg-white p-3 sm:p-4 lg:p-5 rounded-[20px] shadow-[0_4px_20px_rgba(15,23,42,0.04)] border border-slate-300 flex items-center sm:items-start gap-2 sm:gap-4 hover:shadow-[0_8px_30px_rgba(15,23,42,0.08)] transition-all duration-300 h-full ${stat.href ? 'hover:border-slate-300 hover:-translate-y-0.5' : ''}`}>
                 <div className={`w-8 h-8 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center shrink-0 [&>svg]:w-4 [&>svg]:h-4 sm:[&>svg]:w-6 sm:[&>svg]:h-6 ${stat.bgColor}`}>
                   {stat.icon}
                 </div>
@@ -544,7 +597,7 @@ export default function Dashboard() {
             <div className="grid grid-cols-2 gap-4 sm:gap-6">
               {secondaryStats.slice(0, 2).map((stat) => {
                 const inner = (
-                  <div className={`bg-white p-3 sm:p-4 lg:p-5 rounded-[20px] shadow-[0_4px_20px_rgba(15,23,42,0.04)] border border-slate-100 flex items-center gap-3 sm:gap-4 sm:h-[104px] overflow-hidden transition-all duration-300 ${stat.href ? 'hover:shadow-[0_8px_30px_rgba(15,23,42,0.08)] hover:border-slate-300 hover:-translate-y-0.5' : ''}`}>
+                  <div className={`bg-white p-3 sm:p-4 lg:p-5 rounded-[20px] shadow-[0_4px_20px_rgba(15,23,42,0.04)] border border-slate-300 flex items-center gap-3 sm:gap-4 sm:h-[104px] overflow-hidden transition-all duration-300 ${stat.href ? 'hover:shadow-[0_8px_30px_rgba(15,23,42,0.08)] hover:border-slate-300 hover:-translate-y-0.5' : ''}`}>
                     <div className={`w-8 h-8 sm:w-10 sm:h-10 rounded-[12px] flex items-center justify-center shrink-0 [&>svg]:w-4 [&>svg]:h-4 sm:[&>svg]:w-5 sm:[&>svg]:h-5 ${stat.bgColor}`}>
                       {stat.icon}
                     </div>
@@ -584,7 +637,7 @@ export default function Dashboard() {
             </div>
 
             {/* Quick Actions (Below the first 2 KPIs, Header on top) */}
-            <div className="bg-gradient-to-r from-white to-slate-50 rounded-[20px] p-4 lg:px-6 lg:py-5 shadow-[0_4px_20px_rgba(15,23,42,0.04)] border border-slate-100 flex flex-col gap-4 flex-1 justify-center">
+            <div className="bg-gradient-to-r from-white to-slate-50 rounded-[20px] p-4 lg:px-6 lg:py-5 shadow-[0_4px_20px_rgba(15,23,42,0.04)] border border-slate-300 flex flex-col gap-4 flex-1 justify-center">
               <h3 className="font-bold text-[#0F172A] text-[16px] flex items-center gap-2 whitespace-nowrap shrink-0 border-b border-slate-200 pb-3 w-full">
                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-[#16A34A]"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"></path></svg>
                 Quick Actions
@@ -633,7 +686,7 @@ export default function Dashboard() {
           {/* Right Column: 1/3 width - Commodity Stock taking full height */}
           <div className="lg:col-span-1 flex flex-col">
             {secondaryStats.slice(2, 3).map((stat) => (
-              <div key={stat.name} className="bg-white p-4 lg:p-5 rounded-[20px] shadow-[0_4px_20px_rgba(15,23,42,0.04)] border border-slate-100 flex flex-col gap-4 flex-1 overflow-hidden h-full">
+              <div key={stat.name} className="bg-white p-4 lg:p-5 rounded-[20px] shadow-[0_4px_20px_rgba(15,23,42,0.04)] border border-slate-300 flex flex-col gap-4 flex-1 overflow-hidden h-full">
                 <div className="flex items-center gap-3 shrink-0">
                   <div className={`w-10 h-10 rounded-[12px] flex items-center justify-center shrink-0 ${stat.bgColor}`}>
                     {stat.icon}
@@ -658,7 +711,7 @@ export default function Dashboard() {
                         </div>
                         <div className="flex flex-col gap-2.5 pb-2">
                           {stat.subStats.map((sub, i) => (
-                            <div key={sub.name} className="grid grid-cols-12 gap-2 items-center w-full px-3 py-3 rounded-[12px] bg-white border border-slate-100 shadow-[0_2px_10px_rgba(15,23,42,0.02)] hover:shadow-[0_4px_12px_rgba(15,23,42,0.04)] hover:border-slate-200 transition-all group">
+                            <div key={sub.name} className="grid grid-cols-12 gap-2 items-center w-full px-3 py-3 rounded-[12px] bg-white border border-slate-300 shadow-[0_2px_10px_rgba(15,23,42,0.02)] hover:shadow-[0_4px_12px_rgba(15,23,42,0.04)] hover:border-slate-200 transition-all group">
                               <div className="col-span-3 flex items-center gap-2 min-w-0">
                                 <div className={`w-2 h-2 rounded-full ${['bg-blue-500', 'bg-emerald-500', 'bg-amber-500', 'bg-purple-500', 'bg-rose-500'][i % 5]} shadow-sm shrink-0`}></div>
                                 <span className="text-[13px] font-bold text-[#0F172A] group-hover:text-blue-600 transition-colors truncate">{sub.name}</span>
@@ -718,7 +771,7 @@ export default function Dashboard() {
               </select>
             </div>
           </div>
-          <div className="bg-white rounded-[20px] p-6 shadow-[0_4px_20px_rgba(15,23,42,0.04)] border border-slate-100 flex-1 flex flex-col justify-end min-h-[300px] relative">
+          <div className="bg-white rounded-[20px] p-6 shadow-[0_4px_20px_rgba(15,23,42,0.04)] border border-slate-300 flex-1 flex flex-col justify-end min-h-[300px] relative">
             <div className="absolute top-6 right-6 flex gap-4">
               <div className="flex items-center gap-2">
                 <div className="w-2.5 h-2.5 rounded-full bg-blue-500"></div>
@@ -761,7 +814,7 @@ export default function Dashboard() {
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-[20px] font-bold text-[#0F172A]">Sales by Commodity</h2>
           </div>
-          <div className="bg-white rounded-[20px] p-6 shadow-[0_4px_20px_rgba(15,23,42,0.04)] border border-slate-100 flex-1 flex flex-col justify-center gap-6">
+          <div className="bg-white rounded-[20px] p-6 shadow-[0_4px_20px_rgba(15,23,42,0.04)] border border-slate-300 flex-1 flex flex-col justify-center gap-6">
             {filteredCommoditySales.map(item => (
               <div key={item.name} className="group">
                 <div className="flex justify-between items-end mb-2">
@@ -798,71 +851,52 @@ export default function Dashboard() {
             <h2 className="text-[20px] font-bold text-[#0F172A]">Recent Transactions</h2>
             <Link href="/transactions" className="text-[13px] font-bold text-blue-600 hover:text-blue-700 bg-blue-50 px-3 py-1.5 rounded-full transition-colors">View All →</Link>
           </div>
-          <div className="bg-white rounded-[24px] shadow-[0_8px_30px_rgba(15,23,42,0.04)] border border-slate-100 overflow-hidden flex-1 flex flex-col">
+          <div className="bg-white rounded-[24px] shadow-[0_8px_30px_rgba(15,23,42,0.04)] border border-slate-300 overflow-hidden flex-1 flex flex-col">
             <div className="overflow-x-auto flex-1">
               <table className="w-full text-left border-collapse whitespace-nowrap min-w-[600px]">
                 <thead>
-                  <tr className="border-b border-slate-100">
-                    <th className="px-6 py-5 text-[11px] font-extrabold text-slate-400 uppercase tracking-[0.1em] bg-slate-50/50">Transaction ID</th>
-                    <th className="px-6 py-5 text-[11px] font-extrabold text-slate-400 uppercase tracking-[0.1em] bg-slate-50/50">Entity & Type</th>
-                    <th className="px-6 py-5 text-[11px] font-extrabold text-slate-400 uppercase tracking-[0.1em] bg-slate-50/50">Date</th>
-                    <th className="px-6 py-5 text-[11px] font-extrabold text-slate-400 uppercase tracking-[0.1em] bg-slate-50/50">Amount</th>
-                    <th className="px-6 py-5 text-[11px] font-extrabold text-slate-400 uppercase tracking-[0.1em] bg-slate-50/50 text-right">Status</th>
+                  <tr className="border-b-2 border-slate-200">
+                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider">Entity & Type</th>
+                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider">Transaction ID</th>
+                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider">Date</th>
+                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider">Amount</th>
+                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider text-right">Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-50">
+                <tbody className="divide-y divide-slate-100">
                   {filteredTransactions.slice(0, 5).map((tx) => (
-                    <tr key={tx.id} className="hover:bg-slate-50/80 transition-all group">
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-2">
-                          <div className="w-7 h-7 rounded-lg bg-slate-100 flex items-center justify-center text-slate-400 group-hover:bg-slate-200 transition-colors">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="4" y1="9" x2="20" y2="9"></line><line x1="4" y1="15" x2="20" y2="15"></line><line x1="10" y1="3" x2="8" y2="21"></line><line x1="16" y1="3" x2="14" y2="21"></line></svg>
-                          </div>
-                          <span className="text-[13px] font-mono font-bold text-slate-600">{tx.id}</span>
-                        </div>
-                      </td>
+                    <tr key={tx.id} className="hover:bg-slate-50 transition-colors">
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
-                          <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
-                            tx.type === 'Purchase' ? 'bg-green-100 text-green-600' :
-                            tx.type === 'Sale' ? 'bg-blue-100 text-blue-600' :
-                            tx.type === 'Consignment' ? 'bg-purple-100 text-purple-600' :
-                            tx.type === 'Expense' ? 'bg-rose-100 text-rose-600' :
-                            'bg-orange-100 text-orange-600'
-                          }`}>
-                            {tx.type === 'Purchase' && <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>}
-                            {tx.type === 'Sale' && <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>}
-                            {tx.type === 'Consignment' && <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><rect x="1" y="3" width="15" height="13"></rect><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon><circle cx="5.5" cy="18.5" r="2.5"></circle><circle cx="18.5" cy="18.5" r="2.5"></circle></svg>}
-                            {tx.type === 'Expense' && <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>}
-                            {tx.type === 'Settlement' && <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>}
+                          <div className="w-8 h-8 rounded-full border border-slate-200 flex items-center justify-center shrink-0 bg-slate-50 text-slate-500">
+                            {tx.type === 'Purchase' && <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>}
+                            {tx.type === 'Sale' && <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>}
+                            {tx.type === 'Consignment' && <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="1" y="3" width="15" height="13"></rect><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon><circle cx="5.5" cy="18.5" r="2.5"></circle><circle cx="18.5" cy="18.5" r="2.5"></circle></svg>}
+                            {tx.type === 'Expense' && <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 3h12" /><path d="M6 8h12" /><path d="m6 13 8.5 8" /><path d="M6 13h3" /><path d="M9 13c6.667 0 6.667-10 0-10" /></svg>}
+                            {tx.type === 'Settlement' && <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>}
                           </div>
                           <div>
-                            <span className="text-[14px] font-bold text-[#0F172A] block leading-tight">{tx.entity}</span>
-                            <span className="text-[12px] font-medium text-slate-500 mt-0.5 block">{tx.type}</span>
+                            <span className="text-[14px] font-semibold text-[#0F172A] block leading-tight">{tx.entity}</span>
+                            <span className="text-[12px] text-slate-500 mt-0.5 block">{tx.type}</span>
                           </div>
                         </div>
                       </td>
                       <td className="px-6 py-4">
-                        <div className="flex items-center gap-1.5 text-[13px] font-medium text-slate-500">
-                          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-                          {tx.date}
-                        </div>
+                        <span className="text-[14px] font-mono font-medium text-slate-800">{tx.display_id || tx.id}</span>
+                      </td>
+                      <td className="px-6 py-4 text-[13px] text-slate-600">
+                        {tx.date}
                       </td>
                       <td className="px-6 py-4">
-                        <span className={`text-[15px] font-black ${tx.type === 'Purchase' || tx.type === 'Expense' ? 'text-rose-600' : 'text-emerald-600'}`}>
+                        <span className={`text-[14px] font-semibold ${tx.type === 'Purchase' || tx.type === 'Expense' ? 'text-red-600' : 'text-green-600'}`}>
                           {tx.type === 'Purchase' || tx.type === 'Expense' ? '-' : '+'}
                           {tx.amount}
                         </span>
                       </td>
                       <td className="px-6 py-4 text-right">
-                        <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold tracking-wide border ${
-                          tx.status === 'Completed' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'
+                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] text-[12px] font-medium border ${
+                          tx.status === 'Completed' ? 'border-green-200 text-green-700 bg-green-50/50' : 'border-amber-200 text-amber-700 bg-amber-50/50'
                         }`}>
-                          {tx.status === 'Completed' ? (
-                            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                          ) : (
-                            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-                          )}
                           {tx.status}
                         </span>
                       </td>
@@ -887,64 +921,55 @@ export default function Dashboard() {
             <h2 className="text-[20px] font-bold text-[#0F172A]">Today's Inventory</h2>
             <Link href="/commodities" className="text-[13px] font-bold text-blue-600 hover:text-blue-700 bg-blue-50 px-3 py-1.5 rounded-full transition-colors">Manage Stock →</Link>
           </div>
-          <div className="bg-white rounded-[24px] overflow-hidden shadow-[0_8px_30px_rgba(15,23,42,0.04)] border border-slate-100 flex-1 flex flex-col">
+          <div className="bg-white rounded-[24px] overflow-hidden shadow-[0_8px_30px_rgba(15,23,42,0.04)] border border-slate-300 flex-1 flex flex-col">
             <div className="overflow-x-auto flex-1">
               <table className="w-full text-left border-collapse whitespace-nowrap min-w-[700px]">
                 <thead>
-                  <tr className="border-b border-slate-100">
-                    <th className="px-6 py-5 text-[11px] font-extrabold text-slate-400 uppercase tracking-[0.1em] bg-slate-50/50">Commodity</th>
-                    <th className="px-6 py-5 text-[11px] font-extrabold text-slate-400 uppercase tracking-[0.1em] bg-slate-50/50">Opening</th>
-                    <th className="px-6 py-5 text-[11px] font-extrabold text-emerald-600 uppercase tracking-[0.1em] bg-emerald-50/30">Inward</th>
-                    <th className="px-6 py-5 text-[11px] font-extrabold text-rose-600 uppercase tracking-[0.1em] bg-rose-50/30">Outward</th>
-                    <th className="px-6 py-5 text-[11px] font-extrabold text-amber-600 uppercase tracking-[0.1em] bg-amber-50/30">Waste</th>
-                    <th className="px-6 py-5 text-[11px] font-extrabold text-indigo-600 uppercase tracking-[0.1em] bg-indigo-50/30 text-right">Closing</th>
+                  <tr className="border-b-2 border-slate-200">
+                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider">Commodity</th>
+                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider text-right">Opening</th>
+                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider text-right">Inward</th>
+                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider text-right">Outward</th>
+                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider text-right">Waste</th>
+                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider text-right">Closing</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-50">
+                <tbody className="divide-y divide-slate-100">
                   {filteredDailyStock.map((stock, i) => (
-                    <tr key={stock.commodity} className="hover:bg-slate-50/80 transition-all group">
-                      <td className="px-6 py-4">
+                    <tr key={stock.commodity} className="hover:bg-slate-50 transition-colors">
+                      <td className="px-6 py-4 border-r border-slate-50">
                         <div className="flex items-center gap-3">
-                          <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-white font-bold text-[12px] shadow-sm ${['bg-indigo-500', 'bg-emerald-500', 'bg-amber-500', 'bg-rose-500', 'bg-blue-500'][i % 5]}`}>
+                          <div className="w-8 h-8 rounded-full border border-slate-200 flex items-center justify-center text-slate-600 font-semibold text-[12px] bg-slate-50">
                             {stock.commodity.substring(0, 2).toUpperCase()}
                           </div>
-                          <span className="text-[14px] font-bold text-[#0F172A]">{stock.commodity}</span>
+                          <span className="text-[14px] font-semibold text-[#0F172A]">{stock.commodity}</span>
                         </div>
                       </td>
-                      <td className="px-6 py-4">
-                        <span className="text-[14px] font-semibold text-slate-600 block leading-tight">{stock.opening.toLocaleString()}</span>
-                        <span className="text-[10px] font-bold text-slate-400 uppercase">{stock.unit}</span>
+                      <td className="px-6 py-4 text-right border-r border-slate-50">
+                        <span className="text-[14px] font-medium text-slate-700">{stock.opening.toLocaleString()}</span>
+                        <span className="text-[11px] text-slate-400 ml-1">{stock.unit}</span>
                       </td>
-                      <td className="px-6 py-4 bg-emerald-50/10">
-                        <div className="flex items-center gap-1.5">
-                          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-500"><line x1="12" y1="5" x2="12" y2="19"></line><polyline points="19 12 12 19 5 12"></polyline></svg>
-                          <div>
-                            <span className="text-[14px] font-black text-emerald-600 block leading-tight">{stock.purchased > 0 ? `+${stock.purchased.toLocaleString()}` : '0'}</span>
-                            <span className="text-[10px] font-bold text-emerald-600/50 uppercase">{stock.unit}</span>
-                          </div>
-                        </div>
+                      <td className="px-6 py-4 text-right border-r border-slate-50">
+                        <span className={`text-[14px] font-medium ${stock.purchased > 0 ? 'text-green-600' : 'text-slate-400'}`}>
+                          {stock.purchased > 0 ? `+${stock.purchased.toLocaleString()}` : '0'}
+                        </span>
+                        <span className="text-[11px] text-slate-400 ml-1">{stock.unit}</span>
                       </td>
-                      <td className="px-6 py-4 bg-rose-50/10">
-                        <div className="flex items-center gap-1.5">
-                          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-rose-500"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>
-                          <div>
-                            <span className="text-[14px] font-black text-rose-600 block leading-tight">{stock.sold > 0 ? `-${stock.sold.toLocaleString()}` : '0'}</span>
-                            <span className="text-[10px] font-bold text-rose-600/50 uppercase">{stock.unit}</span>
-                          </div>
-                        </div>
+                      <td className="px-6 py-4 text-right border-r border-slate-50">
+                        <span className={`text-[14px] font-medium ${stock.sold > 0 ? 'text-red-600' : 'text-slate-400'}`}>
+                          {stock.sold > 0 ? `-${stock.sold.toLocaleString()}` : '0'}
+                        </span>
+                        <span className="text-[11px] text-slate-400 ml-1">{stock.unit}</span>
                       </td>
-                      <td className="px-6 py-4 bg-amber-50/10">
-                        <div className="flex items-center gap-1.5">
-                          {stock.wastage > 0 ? <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-amber-500"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg> : <div className="w-[14px]"></div>}
-                          <div>
-                            <span className={`text-[14px] font-bold block leading-tight ${stock.wastage > 0 ? 'text-amber-600' : 'text-slate-300'}`}>{stock.wastage > 0 ? `-${stock.wastage.toLocaleString()}` : '0'}</span>
-                            <span className={`text-[10px] font-bold uppercase ${stock.wastage > 0 ? 'text-amber-600/50' : 'text-slate-300'}`}>{stock.unit}</span>
-                          </div>
-                        </div>
+                      <td className="px-6 py-4 text-right border-r border-slate-50">
+                        <span className={`text-[14px] font-medium ${stock.wastage > 0 ? 'text-amber-600' : 'text-slate-400'}`}>
+                          {stock.wastage > 0 ? `-${stock.wastage.toLocaleString()}` : '0'}
+                        </span>
+                        <span className="text-[11px] text-slate-400 ml-1">{stock.unit}</span>
                       </td>
-                      <td className="px-6 py-4 bg-indigo-50/30 text-right">
-                        <span className="text-[16px] font-black text-indigo-700 block leading-tight">{stock.current.toLocaleString()}</span>
-                        <span className="text-[10px] font-bold text-indigo-400 uppercase">{stock.unit}</span>
+                      <td className="px-6 py-4 text-right">
+                        <span className="text-[15px] font-bold text-slate-800">{stock.current.toLocaleString()}</span>
+                        <span className="text-[11px] font-medium text-slate-500 ml-1">{stock.unit}</span>
                       </td>
                     </tr>
                   ))}

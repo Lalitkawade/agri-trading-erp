@@ -1,113 +1,93 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import AddCommodityModal from "@/components/modals/AddCommodityModal";
-import { supabase } from "@/utils/supabase/client";
+import { useStore } from "@/store/StoreContext";
 
 export default function CommoditiesPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [commodities, setCommodities] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { commodities: commoditiesData, purchases, sales, consignments } = useStore();
 
-  useEffect(() => {
-    async function loadCommodities() {
-      try {
-        const [
-          { data: commoditiesData },
-          { data: purchases },
-          { data: sales },
-          { data: consignments }
-        ] = await Promise.all([
-          supabase.from("commodities").select("*").order("name"),
-          supabase.from("purchases").select("commodity, godown, gross_weight, expected_waste, unit, total_amount"),
-          supabase.from("sales").select("commodity, godown, quantity, unit, total_amount"),
-          supabase.from("consignments").select("commodity, godown, quantity, unit, net_realization, status")
-        ]);
+  const commodities = useMemo(() => {
+    if (!commoditiesData) return [];
+    
+    return commoditiesData.map(c => {
+      const commodityPurchases = (purchases || []).filter(p => p.commodity === c.name);
+      const commoditySales = (sales || []).filter(s => s.commodity === c.name);
+      const commodityConsignments = (consignments || []).filter(disp => disp.commodity === c.name);
 
-        if (commoditiesData) {
-          setCommodities(commoditiesData.map(c => {
-            const commodityPurchases = (purchases || []).filter(p => p.commodity === c.name);
-            const commoditySales = (sales || []).filter(s => s.commodity === c.name);
-            const commodityConsignments = (consignments || []).filter(disp => disp.commodity === c.name);
+      const locationMap = new Map<string, number>();
+      let totalPurchased = 0;
+      let totalGrossPurchased = 0;
+      let totalSpent = 0;
 
-            const locationMap = new Map<string, number>();
-            let totalPurchased = 0;
-            let totalGrossPurchased = 0;
-            let totalSpent = 0;
+      const convertToBase = (value: number, unit?: string) => {
+        if (unit === "Quintal" || unit === "Qtl") return value * 100;
+        if (unit === "Tonn") return value * 1000;
+        return value; // Default Kg
+      };
 
-            const convertToBase = (value: number, unit?: string) => {
-              if (unit === "Quintal" || unit === "Qtl") return value * 100;
-              if (unit === "Tonn") return value * 1000;
-              return value; // Default Kg
-            };
+      commodityPurchases.forEach(p => {
+         const grossPurchased = convertToBase(p.gross_weight || 0, p.unit); 
+         const waste = convertToBase(p.expected_waste || 0, p.unit);
+         const netPurchased = grossPurchased - waste;
+         
+         totalPurchased += netPurchased;
+         totalGrossPurchased += grossPurchased;
+         totalSpent += Number(p.total_amount) || 0;
+         
+         if (p.godown) {
+           const currentLocQty = locationMap.get(p.godown) || 0;
+           locationMap.set(p.godown, currentLocQty + netPurchased);
+         }
+      });
 
-            commodityPurchases.forEach(p => {
-               const grossPurchased = convertToBase(p.gross_weight || 0, p.unit); 
-               const waste = convertToBase(p.expected_waste || 0, p.unit);
-               const netPurchased = grossPurchased - waste;
-               
-               totalPurchased += netPurchased;
-               totalGrossPurchased += grossPurchased;
-               totalSpent += Number(p.total_amount) || 0;
-               
-               if (p.godown) {
-                 const currentLocQty = locationMap.get(p.godown) || 0;
-                 locationMap.set(p.godown, currentLocQty + netPurchased);
-               }
-            });
+      let totalSold = 0;
+      let totalRevenue = 0;
+      
+      commoditySales.forEach(s => {
+         const qtySold = convertToBase(Number(s.quantity) || 0, s.unit);
+         totalSold += qtySold;
+         totalRevenue += Number(s.total_amount) || 0;
+         if (s.godown) {
+           const currentLocQty = locationMap.get(s.godown) || 0;
+           locationMap.set(s.godown, currentLocQty - qtySold);
+         }
+      });
+      
+      commodityConsignments.forEach(c => {
+         const qtyDispatched = convertToBase(Number(c.quantity) || 0, c.unit);
+         totalSold += qtyDispatched;
+         if (c.status === 'Settled') {
+           totalRevenue += Number(c.net_realization) || 0;
+         }
+         if (c.godown) {
+           const currentLocQty = locationMap.get(c.godown) || 0;
+           locationMap.set(c.godown, currentLocQty - qtyDispatched);
+         }
+      });
 
-            let totalSold = 0;
-            let totalRevenue = 0;
-            
-            commoditySales.forEach(s => {
-               const qtySold = convertToBase(Number(s.quantity) || 0, s.unit);
-               totalSold += qtySold;
-               totalRevenue += Number(s.total_amount) || 0;
-               if (s.godown) {
-                 const currentLocQty = locationMap.get(s.godown) || 0;
-                 locationMap.set(s.godown, currentLocQty - qtySold);
-               }
-            });
-            
-            commodityConsignments.forEach(c => {
-               const qtyDispatched = convertToBase(Number(c.quantity) || 0, c.unit);
-               totalSold += qtyDispatched;
-               if (c.status === 'Settled') {
-                 totalRevenue += Number(c.net_realization) || 0;
-               }
-               if (c.godown) {
-                 const currentLocQty = locationMap.get(c.godown) || 0;
-                 locationMap.set(c.godown, currentLocQty - qtyDispatched);
-               }
-            });
+      const totalDispatched = commodityConsignments.reduce((sum, disp) => sum + convertToBase(Number(disp.quantity) || 0, disp.unit), 0);
 
-            const totalDispatched = commodityConsignments.reduce((sum, disp) => sum + convertToBase(Number(disp.quantity) || 0, disp.unit), 0);
+      const currentStock = totalPurchased - totalDispatched - commoditySales.reduce((sum, s) => sum + convertToBase(Number(s.quantity) || 0, s.unit), 0);
+      const locations = Array.from(locationMap.entries()).map(([name, qty]) => ({ name, qty }));
+      
+      const avgPurchasePrice = totalGrossPurchased > 0 ? (totalSpent / totalGrossPurchased) : 0;
+      const avgSellingPrice = totalSold > 0 ? (totalRevenue / totalSold) : 0;
 
-            const currentStock = totalPurchased - totalDispatched - commoditySales.reduce((sum, s) => sum + convertToBase(Number(s.quantity) || 0, s.unit), 0);
-            const locations = Array.from(locationMap.entries()).map(([name, qty]) => ({ name, qty }));
-            
-            const avgPurchasePrice = totalGrossPurchased > 0 ? (totalSpent / totalGrossPurchased) : 0;
-            const avgSellingPrice = totalSold > 0 ? (totalRevenue / totalSold) : 0;
+      return {
+        id: c.id,
+        name: c.name,
+        unit: c.unit,
+        currentStock: currentStock,
+        avgPurchasePrice: avgPurchasePrice,
+        avgSellingPrice: avgSellingPrice,
+        locations: locations
+      };
+    });
+  }, [commoditiesData, purchases, sales, consignments]);
 
-            return {
-              id: c.id,
-              name: c.name,
-              unit: c.unit,
-              currentStock: currentStock,
-              avgPurchasePrice: avgPurchasePrice,
-              avgSellingPrice: avgSellingPrice,
-              locations: locations
-            };
-          }));
-        }
-      } catch (err) {
-        console.error("Failed to load commodities", err);
-      } finally {
-        setLoading(false);
-      }
-    }
-    loadCommodities();
-  }, [isModalOpen]);
+  const loading = false; // Sync from context
 
   return (
     <div className="w-full">

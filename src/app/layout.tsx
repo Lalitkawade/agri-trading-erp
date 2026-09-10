@@ -17,7 +17,19 @@ export const metadata: Metadata = {
   title: "Durvalakashmi Trading ERP",
   description: "End-to-End Agricultural Commodity Trading Management System",
   manifest: "/manifest.json",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "DTC ERP",
+  },
+};
+
+export const viewport = {
   themeColor: "#16a34a",
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
 };
 
 export default function RootLayout({

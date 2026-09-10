@@ -36,6 +36,7 @@ export interface Transaction {
   entity: string;
   entity_id?: string;
   reference_id?: string;
+  display_id?: string;
   amount: string;
   date: string;
   status: "Completed" | "Pending";
@@ -80,6 +81,9 @@ interface StoreState {
   addCommodity: (commodity: Commodity) => void;
   warehouses: Warehouse[];
   addWarehouse: (warehouse: Warehouse) => void;
+  purchases: any[];
+  sales: any[];
+  consignments: any[];
   settleConsignment: (id: string, grossSale: number, commissionPercent: number, netRealization: number, agentId: string) => Promise<void>;
   loading: boolean;
   isMobileMenuOpen: boolean;
@@ -96,6 +100,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [commodities, setCommodities] = useState<Commodity[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
+  const [purchases, setPurchases] = useState<any[]>([]);
+  const [sales, setSales] = useState<any[]>([]);
+  const [consignments, setConsignments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
@@ -120,9 +127,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           supabase.from("ledger_entries").select("*").order("created_at", { ascending: false }),
           supabase.from("commodities").select("*").order("name", { ascending: true }),
           supabase.from("warehouses").select("*").order("name", { ascending: true }),
-          supabase.from("purchases").select("id, receipt_no, date, total_amount, farmer_id"),
-          supabase.from("sales").select("id, invoice_no, date, total_amount, customer_id"),
-          supabase.from("consignments").select("id, dispatch_no, date, agent_id")
+          supabase.from("purchases").select("*").order("date", { ascending: false }),
+          supabase.from("sales").select("*").order("date", { ascending: false }),
+          supabase.from("consignments").select("*").order("date", { ascending: false })
         ]);
 
         if (farmersData) setFarmers(farmersData);
@@ -138,6 +145,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             capacity: `${w.max_capacity} Qtl`
           })));
         }
+        
+        if (purchasesData) setPurchases(purchasesData);
+        if (salesData) setSales(salesData);
+        if (consignmentsData) setConsignments(consignmentsData);
 
         if (ledgerData) {
           // Map ledger to transactions
@@ -186,7 +197,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             }
 
             return {
-              id: displayId,
+              id: row.id,
+              display_id: displayId,
               type: row.type,
               entity: entityName,
               amount: `₹ ${Number(row.amount).toLocaleString()}`,
@@ -401,6 +413,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         addCommodity,
         warehouses,
         addWarehouse,
+        purchases,
+        sales,
+        consignments,
         settleConsignment,
         loading,
         isMobileMenuOpen,
