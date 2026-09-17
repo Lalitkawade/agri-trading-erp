@@ -544,18 +544,20 @@ export default function Dashboard() {
             Here's what's happening with your trading business today.
           </p>
         </div>
-        <div className="flex gap-3 mt-6 md:mt-0 relative z-10 flex-wrap">
-          <button onClick={() => setIsDailyReportOpen(true)} className="bg-white/20 hover:bg-white/30 backdrop-blur-sm border border-white/30 text-white text-[14px] px-5 py-2.5 rounded-full font-semibold transition-all shadow-sm flex items-center gap-2">
+        <div className="w-full md:w-auto flex flex-col sm:flex-row gap-2 md:gap-3 mt-6 md:mt-0 relative z-10 flex-wrap md:flex-nowrap">
+          <button onClick={() => setIsDailyReportOpen(true)} className="w-full sm:w-auto justify-center bg-white/20 hover:bg-white/30 backdrop-blur-sm border border-white/30 text-white text-[14px] px-5 py-2.5 rounded-full font-semibold transition-all shadow-sm flex items-center gap-2">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
             Daily Report
           </button>
-          <Link href="/transactions" className="bg-[#16A34A] hover:bg-green-600 text-white text-[14px] px-6 py-2.5 rounded-full font-semibold transition-all shadow-[0_4px_12px_rgba(22,163,74,0.3)] flex items-center gap-2">
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-            New Transaction
-          </Link>
-          <Link href="/transactions" className="bg-white/10 hover:bg-white/20 backdrop-blur-sm border border-white/20 text-white text-[14px] px-6 py-2.5 rounded-full font-semibold transition-all shadow-sm">
-            View All
-          </Link>
+          <div className="flex gap-2 w-full sm:w-auto">
+            <Link href="/transactions" className="flex-1 sm:flex-none justify-center bg-[#16A34A] hover:bg-green-600 text-white text-[13px] md:text-[14px] px-4 md:px-6 py-2.5 rounded-full font-semibold transition-all shadow-[0_4px_12px_rgba(22,163,74,0.3)] flex items-center gap-1.5 md:gap-2">
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+              <span className="whitespace-nowrap">New Transaction</span>
+            </Link>
+            <Link href="/transactions" className="flex-1 sm:flex-none flex items-center justify-center bg-white/10 hover:bg-white/20 backdrop-blur-sm border border-white/20 text-white text-[13px] md:text-[14px] px-4 md:px-6 py-2.5 rounded-full font-semibold transition-all shadow-sm whitespace-nowrap">
+              View All
+            </Link>
+          </div>
         </div>
       </div>
 

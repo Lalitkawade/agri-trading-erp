@@ -18,8 +18,8 @@ export const metadata: Metadata = {
   description: "End-to-End Agricultural Commodity Trading Management System",
   manifest: "/manifest.json",
   icons: {
-    icon: "/Images/Fot PWA app icon.png",
-    apple: "/Images/Fot PWA app icon.png",
+    icon: "/Images/pwa-icon.png",
+    apple: "/Images/pwa-icon.png",
   },
   appleWebApp: {
     capable: true,

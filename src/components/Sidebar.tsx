@@ -122,6 +122,7 @@ export default function Sidebar() {
                   <li key={item.name}>
                     <Link
                       href={item.href}
+                      onClick={() => setIsMobileMenuOpen(false)}
                       className={`relative flex items-center h-[44px] rounded-[8px] text-[14px] font-medium transition-all duration-200 group ${isActive
                           ? "bg-[#1E293B] text-white"
                           : "text-slate-400 hover:bg-[#1E293B]/50 hover:text-white"
