@@ -79,8 +79,8 @@ export default function SettlePurchaseModal({ isOpen, onClose, purchase, onSucce
       <div className="space-y-4">
         <div className="bg-blue-50 text-blue-800 p-4 rounded-lg text-sm mb-4">
           <p><strong>Farmer:</strong> {purchase.farmer}</p>
-          <p><strong>Total Bill Amount:</strong> ₹ {purchase.amount.toLocaleString()}</p>
-          <p><strong>Remaining Payable:</strong> ₹ {purchase.netPayable.toLocaleString()}</p>
+          <p><strong>Total Bill Amount:</strong> ₹ {purchase.netAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+          <p><strong>Remaining Payable:</strong> ₹ {purchase.netPayable.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
         </div>
 
         <div>

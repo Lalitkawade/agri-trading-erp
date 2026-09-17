@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, useRef, useEffect } from "react";
 import { useStore } from "@/store/StoreContext";
 import { supabase } from "@/utils/supabase/client";
+import DailyReportModal from "@/components/modals/DailyReportModal";
 
 export default function Dashboard() {
   const { transactions, farmers, agents, customers, expenses, commodities, purchases, sales, consignments } = useStore();
@@ -13,6 +14,8 @@ export default function Dashboard() {
   const [chartTimeFrame, setChartTimeFrame] = useState("7days");
   const [customStartDate, setCustomStartDate] = useState("");
   const [customEndDate, setCustomEndDate] = useState("");
+  const [isDailyReportOpen, setIsDailyReportOpen] = useState(false);
+  const todayStr = new Date().toISOString().split('T')[0];
   
   // Real Data State
   const [dashboardData, setDashboardData] = useState({
@@ -421,32 +424,8 @@ export default function Dashboard() {
   return (
     <div className="w-full pb-10">
       
-      {/* Header Section */}
-      <div className="bg-gradient-to-r from-[#0F172A] to-[#1E293B] rounded-[20px] p-8 mb-8 shadow-lg flex flex-col md:flex-row justify-between items-start md:items-center relative overflow-hidden">
-        <div className="absolute right-0 top-0 opacity-10 pointer-events-none translate-x-1/4 -translate-y-1/4">
-           <svg width="300" height="300" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round"><path d="M6 3h12" /><path d="M6 8h12" /><path d="m6 13 8.5 8" /><path d="M6 13h3" /><path d="M9 13c6.667 0 6.667-10 0-10" /></svg>
-        </div>
-        <div className="relative z-10">
-          <h1 className="text-[28px] md:text-[32px] font-bold text-white tracking-tight leading-tight mb-1">
-            Welcome back, <span className="text-[#16A34A]">Admin</span>
-          </h1>
-          <p className="text-[15px] text-slate-300">
-            Here's what's happening with your trading business today.
-          </p>
-        </div>
-        <div className="flex gap-3 mt-6 md:mt-0 relative z-10">
-          <Link href="/transactions" className="bg-[#16A34A] hover:bg-green-600 text-white text-[14px] px-6 py-2.5 rounded-full font-semibold transition-all shadow-[0_4px_12px_rgba(22,163,74,0.3)] flex items-center gap-2">
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-            New Transaction
-          </Link>
-          <Link href="/transactions" className="bg-white/10 hover:bg-white/20 backdrop-blur-sm border border-white/20 text-white text-[14px] px-6 py-2.5 rounded-full font-semibold transition-all shadow-sm">
-            View All
-          </Link>
-        </div>
-      </div>
-
-      {/* Search Bar Section */}
-      <div className="mb-8 relative" ref={searchContainerRef}>
+      {/* Search Bar Section - Moved to Top */}
+      <div className="mb-6 relative" ref={searchContainerRef}>
         <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
           <svg className="h-5 w-5 text-slate-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="11" cy="11" r="8"></circle>
@@ -460,7 +439,7 @@ export default function Dashboard() {
           onChange={(e) => setSearchQuery(e.target.value)}
           onFocus={() => setShowSearchResults(true)}
           placeholder="Search transactions, commodities, or partners..." 
-          className="w-full pl-12 pr-4 py-4 bg-white border border-slate-200 rounded-2xl text-[15px] focus:outline-none focus:ring-2 focus:ring-[#16A34A] focus:border-transparent shadow-sm transition-all text-[#0F172A] placeholder:text-slate-400"
+          className="w-full pl-12 pr-4 py-4 bg-white border border-slate-200 rounded-2xl text-[15px] focus:outline-none focus:ring-2 focus:ring-[#16A34A] focus:border-transparent shadow-[0_4px_20px_rgba(15,23,42,0.04)] transition-all text-[#0F172A] placeholder:text-slate-400"
         />
         <div className="absolute inset-y-0 right-0 pr-3 flex items-center">
           <button 
@@ -529,21 +508,55 @@ export default function Dashboard() {
                 {globalSearchResults.transactions.length > 0 && (
                   <div>
                     <div className="text-xs font-bold text-slate-400 uppercase px-3 py-1 bg-slate-50 rounded-md">Transactions</div>
-                    {globalSearchResults.transactions.map(tx => (
-                      <Link key={tx.id} href="/transactions" className="flex justify-between items-center px-3 py-2 hover:bg-slate-50 rounded-lg group">
+                    {globalSearchResults.transactions.map(tx => {
+                      let typeParam = "";
+                      if (tx.type === "Purchase") typeParam = "purchase";
+                      else if (tx.type === "Sale") typeParam = "sale";
+                      else if (tx.type === "Consignment") typeParam = "consignments";
+                      return (
+                      <Link key={tx.id} href={`/transactions${typeParam ? `?type=${typeParam}&viewId=${tx.display_id || tx.id}` : ''}`} className="flex justify-between items-center px-3 py-2 hover:bg-slate-50 rounded-lg group">
                         <div>
                           <div className="text-sm font-semibold text-slate-700 group-hover:text-rose-600 transition-colors">{tx.display_id || tx.id} • {tx.entity}</div>
                           <div className="text-xs text-slate-500">{tx.type} • {tx.date}</div>
                         </div>
                         <div className="text-sm font-bold text-slate-700">{tx.amount}</div>
                       </Link>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
             )}
           </div>
         )}
+      </div>
+
+      {/* Header Section */}
+      <div className="bg-gradient-to-r from-[#0F172A] to-[#1E293B] rounded-[20px] p-8 mb-8 shadow-lg flex flex-col md:flex-row justify-between items-start md:items-center relative overflow-hidden">
+        <div className="absolute right-0 top-0 opacity-10 pointer-events-none translate-x-1/4 -translate-y-1/4">
+           <svg width="300" height="300" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round"><path d="M6 3h12" /><path d="M6 8h12" /><path d="m6 13 8.5 8" /><path d="M6 13h3" /><path d="M9 13c6.667 0 6.667-10 0-10" /></svg>
+        </div>
+        <div className="relative z-10">
+          <h1 className="text-[28px] md:text-[32px] font-bold text-white tracking-tight leading-tight mb-1">
+            Welcome back, <span className="text-[#16A34A]">Admin</span>
+          </h1>
+          <p className="text-[15px] text-slate-300">
+            Here's what's happening with your trading business today.
+          </p>
+        </div>
+        <div className="flex gap-3 mt-6 md:mt-0 relative z-10 flex-wrap">
+          <button onClick={() => setIsDailyReportOpen(true)} className="bg-white/20 hover:bg-white/30 backdrop-blur-sm border border-white/30 text-white text-[14px] px-5 py-2.5 rounded-full font-semibold transition-all shadow-sm flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+            Daily Report
+          </button>
+          <Link href="/transactions" className="bg-[#16A34A] hover:bg-green-600 text-white text-[14px] px-6 py-2.5 rounded-full font-semibold transition-all shadow-[0_4px_12px_rgba(22,163,74,0.3)] flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            New Transaction
+          </Link>
+          <Link href="/transactions" className="bg-white/10 hover:bg-white/20 backdrop-blur-sm border border-white/20 text-white text-[14px] px-6 py-2.5 rounded-full font-semibold transition-all shadow-sm">
+            View All
+          </Link>
+        </div>
       </div>
 
       {/* KPI Section */}
@@ -987,6 +1000,11 @@ export default function Dashboard() {
         </div>
       </div>
 
+      <DailyReportModal 
+        isOpen={isDailyReportOpen} 
+        onClose={() => setIsDailyReportOpen(false)} 
+        dateStr={todayStr} 
+      />
     </div>
   );
 }

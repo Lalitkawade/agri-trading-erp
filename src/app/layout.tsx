@@ -17,6 +17,10 @@ export const metadata: Metadata = {
   title: "Durvalakashmi Trading ERP",
   description: "End-to-End Agricultural Commodity Trading Management System",
   manifest: "/manifest.json",
+  icons: {
+    icon: "/Images/Fot PWA app icon.png",
+    apple: "/Images/Fot PWA app icon.png",
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",

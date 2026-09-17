@@ -59,7 +59,7 @@ const InvoiceCopy = ({ data, copyLabel }: { data: InvoiceData, copyLabel: string
       <div className="flex items-center justify-between p-1 border-b border-black shrink-0">
         <div className="w-[72px] h-[72px] shrink-0 ml-4">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/Images/Durvalakashi%20Trading%20Company%20Logo.jpeg" alt="Logo" className="w-full h-full object-contain" />
+          <img src="/Images/dtc-logo.jpeg" alt="Logo" className="w-full h-full object-contain" />
         </div>
 
         <div className="flex-1 text-center">

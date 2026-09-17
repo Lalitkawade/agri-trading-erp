@@ -138,7 +138,7 @@ export default function WarehousesPage() {
 
   return (
     <div className="w-full">
-      <div className="flex justify-between items-center mb-8">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
         <div>
           <h1 className="text-3xl font-bold text-gray-900 tracking-tight">Warehouses & Storage</h1>
           <p className="text-gray-500 mt-1">Manage multiple godowns, cold storages, and track location-wise inventory.</p>
@@ -191,10 +191,10 @@ export default function WarehousesPage() {
               {wh.stock.length > 0 ? (
                 <div className="space-y-3">
                   {wh.stock.map((item, idx) => (
-                    <div key={idx} className="flex justify-between items-center p-2.5 bg-gray-50 rounded-md border border-gray-100">
-                      <span className="font-semibold text-gray-700 w-1/3">{item.commodity}</span>
-                      <span className="text-[12px] text-orange-500 font-medium w-1/3 text-center bg-orange-50 border border-orange-100/50 rounded-md py-0.5">{item.waste?.toLocaleString()} {item.unit} Waste</span>
-                      <span className="font-bold text-gray-900 w-1/3 text-right">{item.quantity.toLocaleString()} <span className="text-xs text-gray-500 font-normal">{item.unit} Net</span></span>
+                    <div key={idx} className="flex flex-wrap sm:flex-nowrap justify-between items-center p-2.5 bg-gray-50 rounded-md border border-gray-100 gap-2">
+                      <span className="font-semibold text-gray-700 w-full sm:w-1/3">{item.commodity}</span>
+                      <span className="text-[11px] sm:text-[12px] text-orange-500 font-medium w-[48%] sm:w-1/3 text-center bg-orange-50 border border-orange-100/50 rounded-md py-1">{item.waste?.toLocaleString()} {item.unit} Waste</span>
+                      <span className="font-bold text-gray-900 w-[48%] sm:w-1/3 text-right">{item.quantity.toLocaleString()} <span className="text-[10px] sm:text-xs text-gray-500 font-normal">{item.unit} Net</span></span>
                     </div>
                   ))}
                 </div>
@@ -203,7 +203,7 @@ export default function WarehousesPage() {
               )}
             </div>
 
-            <div className="mt-6 pt-4 border-t border-gray-100 flex gap-3">
+            <div className="mt-6 pt-4 border-t border-gray-100 flex flex-col sm:flex-row gap-3">
               <button className="flex-1 bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 py-2 rounded-lg font-medium transition-colors text-sm shadow-sm">
                 Transfer Stock
               </button>

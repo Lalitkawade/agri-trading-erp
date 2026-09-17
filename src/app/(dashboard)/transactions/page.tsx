@@ -17,7 +17,7 @@ export default function TransactionsPage() {
   const [activeTab, setActiveTab] = useState<TabType>("Purchases");
   const [isPending, startTransition] = useTransition();
   const [refreshKey, setRefreshKey] = useState(0);
-  
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const type = params.get("type");
@@ -25,7 +25,7 @@ export default function TransactionsPage() {
     else if (type === "consignments") setActiveTab("Consignments");
     else if (type === "purchase") setActiveTab("Purchases");
   }, []);
-  
+
   // Modals
   const [isPurchaseModalOpen, setIsPurchaseModalOpen] = useState(false);
   const [isSaleModalOpen, setIsSaleModalOpen] = useState(false);
@@ -45,7 +45,7 @@ export default function TransactionsPage() {
   const [showSettle, setShowSettle] = useState(false);
   const [showTrack, setShowTrack] = useState(false);
   const [selectedConsignment, setSelectedConsignment] = useState<any>(null);
-  
+
   const [settleRate, setSettleRate] = useState<number | "">("");
   const [settleCommissionPercent, setSettleCommissionPercent] = useState<number | "">("");
   const [settleOtherCharges, setSettleOtherCharges] = useState<number | "">("");
@@ -61,12 +61,12 @@ export default function TransactionsPage() {
   const filterByMonth = useCallback((dateStr: string, filterYYYYMM: string) => {
     if (!filterYYYYMM || filterYYYYMM === "All Months") return true;
     if (!dateStr) return false;
-    
+
     if (dateStr === "Today" || dateStr === "Yesterday") {
       // For mock purposes, assume Today/Yesterday are August 2026
-      return filterYYYYMM === "2026-08"; 
+      return filterYYYYMM === "2026-08";
     }
-    
+
     // Fast path for YYYY-MM-DD
     if (dateStr.length >= 7) {
       const prefix = dateStr.substring(0, 7);
@@ -94,19 +94,27 @@ export default function TransactionsPage() {
   };
 
   const purchases = useMemo(() => {
-    return (pData || []).map(p => ({
-      id: p.receipt_no,
-      date: p.date,
-      time: extractTime(p.created_at),
-      farmer: farmerMap.get(p.farmer_id) || "Unknown",
-      commodity: p.commodity,
-      gross: p.gross_weight,
-      unit: p.unit || "Kgs",
-      waste: p.expected_waste,
-      rate: p.unit_price || 0,
-      amount: p.total_amount,
-      netPayable: p.net_payable !== undefined ? p.net_payable : p.total_amount
-    }));
+    return (pData || []).map(p => {
+      const grossAmt = p.total_amount || 0;
+      const hamali = grossAmt * 0.0173;
+      const tolai = grossAmt * 0.0074;
+      const netAmount = grossAmt - hamali - tolai;
+
+      return {
+        id: p.receipt_no,
+        date: p.date,
+        time: extractTime(p.created_at),
+        farmer: farmerMap.get(p.farmer_id) || "Unknown",
+        commodity: p.commodity,
+        gross: p.gross_weight,
+        unit: p.unit || "Kgs",
+        waste: p.expected_waste,
+        rate: p.unit_price || 0,
+        amount: grossAmt,
+        netAmount: netAmount,
+        netPayable: p.net_payable !== undefined ? p.net_payable : netAmount
+      };
+    });
   }, [pData, farmerMap]);
 
   const sales = useMemo(() => {
@@ -175,7 +183,7 @@ export default function TransactionsPage() {
       if (!plMap.has(month)) plMap.set(month, []);
       plMap.get(month)!.push(plItem);
     });
-    
+
     return Array.from(plMap.entries()).map(([month, items]) => ({
       month,
       consignments: items
@@ -185,21 +193,48 @@ export default function TransactionsPage() {
   const loading = false; // Synchronous from context
 
   // Apply filters
-  const filteredPurchases = useMemo(() => 
+  const filteredPurchases = useMemo(() =>
     purchases.filter(p => filterByMonth(p.date, selectedMonth)),
-  [purchases, selectedMonth, filterByMonth]);
+    [purchases, selectedMonth, filterByMonth]);
 
-  const filteredSales = useMemo(() => 
+  const filteredSales = useMemo(() =>
     sales.filter(s => filterByMonth(s.date, selectedMonth)),
-  [sales, selectedMonth, filterByMonth]);
+    [sales, selectedMonth, filterByMonth]);
 
-  const filteredConsignments = useMemo(() => 
+  const filteredConsignments = useMemo(() =>
     consignments.filter(c => filterByMonth(c.date, selectedMonth) && c.status !== 'Settled'),
-  [consignments, selectedMonth, filterByMonth]);
+    [consignments, selectedMonth, filterByMonth]);
 
-  const filteredConsignmentsPLByMonth = useMemo(() => 
+  const filteredConsignmentsPLByMonth = useMemo(() =>
     consignmentsPLByMonth.filter(m => !selectedMonth || selectedMonth === "All Months" || m.month === selectedMonth),
-  [consignmentsPLByMonth, selectedMonth]);
+    [consignmentsPLByMonth, selectedMonth]);
+
+  // Handle opening specific views from dashboard search
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const viewId = params.get("viewId");
+    if (!viewId) return;
+
+    if (activeTab === "Purchases" && purchases.length > 0) {
+      const p = purchases.find(p => p.id === viewId);
+      if (p && !showBill && selectedPurchase?.id !== p.id) {
+        setSelectedPurchase(p);
+        setShowBill(true);
+      }
+    } else if (activeTab === "Sales" && sales.length > 0) {
+      const s = sales.find(s => s.id === viewId);
+      if (s && !showInvoice && selectedSale?.id !== s.id) {
+        setSelectedSale(s);
+        setShowInvoice(true);
+      }
+    } else if (activeTab === "Consignments" && consignments.length > 0) {
+      const c = consignments.find(c => c.id === viewId);
+      if (c && !showDispatchBill && selectedConsignment?.id !== c.id) {
+        setSelectedConsignment(c);
+        setShowDispatchBill(true);
+      }
+    }
+  }, [activeTab, purchases, sales, consignments, showBill, showInvoice, showDispatchBill, selectedPurchase, selectedSale, selectedConsignment]);
 
   return (
     <div className="w-full">
@@ -209,7 +244,7 @@ export default function TransactionsPage() {
           <h1 className="text-[28px] font-black tracking-tight text-[#0F172A] mb-1 leading-none">Transactions</h1>
           <p className="text-[#64748B] text-[13px] font-medium leading-none">Manage purchases, sales, and consignments.</p>
         </div>
-        
+
         <div className="flex items-center gap-3 flex-wrap">
           {activeTab === "Purchases" && (
             <button onClick={() => setIsPurchaseModalOpen(true)} className="bg-[#16A34A] hover:bg-green-700 text-white text-[14px] px-4 py-2 rounded-[10px] font-medium transition-all shadow-sm flex items-center gap-2 whitespace-nowrap">
@@ -231,7 +266,7 @@ export default function TransactionsPage() {
           )}
         </div>
       </div>
-      
+
       {/* Tabs Row - Fixed Height */}
       <div className="flex flex-col sm:flex-row justify-between sm:items-center mb-6 gap-4 sm:h-[44px]">
         <div className="flex overflow-x-auto hide-scrollbar h-full w-full sm:w-auto pb-2 sm:pb-0">
@@ -243,20 +278,19 @@ export default function TransactionsPage() {
                   setActiveTab(tab);
                 });
               }}
-              className={`px-6 h-full text-[14px] font-semibold whitespace-nowrap border-b-2 transition-colors flex items-center ${
-                activeTab === tab
-                  ? "border-[#16A34A] text-[#16A34A]"
-                  : "border-transparent text-[#64748B] hover:text-[#0F172A] hover:border-[#CBD5E1]"
-              } ${isPending ? "opacity-70" : ""}`}
+              className={`px-6 h-full text-[14px] font-semibold whitespace-nowrap border-b-2 transition-colors flex items-center ${activeTab === tab
+                ? "border-[#16A34A] text-[#16A34A]"
+                : "border-transparent text-[#64748B] hover:text-[#0F172A] hover:border-[#CBD5E1]"
+                } ${isPending ? "opacity-70" : ""}`}
             >
               {tab}
             </button>
           ))}
         </div>
-        
+
         <div className="flex items-center gap-3 shrink-0 h-full">
           <label className="text-[13px] font-semibold text-[#64748B] whitespace-nowrap">Filter Month:</label>
-          <input 
+          <input
             type="month"
             value={selectedMonth}
             onChange={(e) => setSelectedMonth(e.target.value)}
@@ -288,11 +322,11 @@ export default function TransactionsPage() {
                   </td>
                   <td className="px-5 py-4 text-center">
                     <span className="text-[#0F172A] font-semibold block text-[13px] flex items-center justify-center gap-1">
-                      <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                      <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400"><rect x="3" y="4" width="18" height="18" rx="2" ry="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>
                       {purchase.date}
                     </span>
                     <span className="text-[#64748B] text-[11px] mt-0.5 flex items-center justify-center gap-1">
-                      <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                      <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>
                       {purchase.time}
                     </span>
                   </td>
@@ -306,26 +340,26 @@ export default function TransactionsPage() {
                     <span className="font-semibold text-[#0F172A] block text-[13px]">{purchase.gross.toLocaleString()} <span className="font-normal text-[12px] text-[#64748B]">{purchase.unit}</span></span>
                     {purchase.waste > 0 && (
                       <span className="text-[11px] font-medium text-amber-600 mt-0.5 flex items-center justify-center gap-1">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                        <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></svg>
                         {purchase.waste.toLocaleString()} {purchase.unit} waste
                       </span>
                     )}
                   </td>
                   <td className="px-5 py-4 text-center">
-                    <span className="font-bold text-[#0F172A] text-[14px]">₹ {purchase.amount.toLocaleString()}</span>
+                    <span className="font-bold text-[#0F172A] text-[14px]">₹ {purchase.netAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                   </td>
                   <td className="px-5 py-4 text-center">
-                    {purchase.netPayable === 0 && purchase.amount > 0 ? (
+                    {purchase.netPayable === 0 && purchase.netAmount > 0 ? (
                       <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold bg-[#F0FDF4] text-[#16A34A] border border-[#DCFCE7]">
                         Paid
                       </span>
-                    ) : purchase.netPayable < purchase.amount ? (
+                    ) : purchase.netPayable < purchase.netAmount ? (
                       <div className="flex flex-col items-center gap-1">
                         <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold bg-[#FEF9C3] text-[#A16207] border border-[#FEF08A]">
                           Partial
                         </span>
                         <span className="text-[10px] font-bold text-red-600">
-                          ₹ {purchase.netPayable.toLocaleString()}
+                          ₹ {purchase.netPayable.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </span>
                       </div>
                     ) : (
@@ -388,11 +422,11 @@ export default function TransactionsPage() {
                   </td>
                   <td className="px-5 py-4 text-center">
                     <span className="text-[#0F172A] font-semibold block text-[13px] flex items-center justify-center gap-1">
-                      <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                      <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400"><rect x="3" y="4" width="18" height="18" rx="2" ry="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>
                       {sale.date}
                     </span>
                     <span className="text-[#64748B] text-[11px] mt-0.5 flex items-center justify-center gap-1">
-                      <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                      <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>
                       {sale.time}
                     </span>
                   </td>
@@ -428,13 +462,13 @@ export default function TransactionsPage() {
                   </td>
                   <td className="px-5 py-4 text-center">
                     <div className="flex justify-center gap-2">
-                      <button 
+                      <button
                         onClick={() => { setSelectedSale(sale); setShowInvoice(true); }}
                         className="bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg transition-colors shadow-sm"
                       >
                         Invoice
                       </button>
-                      <button 
+                      <button
                         onClick={() => alert("Edit Sale feature coming soon!")}
                         className="bg-blue-50 border border-blue-200 hover:bg-blue-600 hover:text-white text-blue-600 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg transition-colors shadow-sm"
                       >
@@ -484,11 +518,11 @@ export default function TransactionsPage() {
                       </td>
                       <td className="px-4 py-3 text-center">
                         <span className="text-[#0F172A] font-semibold block text-[13px] flex items-center justify-center gap-1">
-                          <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                          <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400"><rect x="3" y="4" width="18" height="18" rx="2" ry="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>
                           {consignment.date}
                         </span>
                         <span className="text-[#64748B] text-[11px] mt-0.5 flex items-center justify-center gap-1">
-                          <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                          <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>
                           {consignment.time}
                         </span>
                       </td>
@@ -500,9 +534,8 @@ export default function TransactionsPage() {
                         <span className="text-[12px] font-medium text-[#64748B] mt-0.5 block">{consignment.quantity.toLocaleString()} {consignment.unit}</span>
                       </td>
                       <td className="px-4 py-3 text-center">
-                        <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold border shadow-sm ${
-                          consignment.status === 'Sold' ? 'bg-[#EFF6FF] text-[#2563EB] border-[#DBEAFE]' : 'bg-[#FAF5FF] text-[#9333EA] border-[#F3E8FF]'
-                        }`}>
+                        <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold border shadow-sm ${consignment.status === 'Sold' ? 'bg-[#EFF6FF] text-[#2563EB] border-[#DBEAFE]' : 'bg-[#FAF5FF] text-[#9333EA] border-[#F3E8FF]'
+                          }`}>
                           {consignment.status}
                         </span>
                       </td>
@@ -538,7 +571,7 @@ export default function TransactionsPage() {
                 </button>
               </div>
             </div>
-            
+
             <div className="flex-1 w-full overflow-x-auto border border-[#E7EAF0] rounded-[14px] bg-[#FFFFFF] shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
               {filteredConsignmentsPLByMonth.length > 0 ? (
                 filteredConsignmentsPLByMonth.map((monthGroup, idx) => (
@@ -582,13 +615,13 @@ export default function TransactionsPage() {
                                 <span className="text-[11px] font-bold text-[#475569] block">{con.qty}</span>
                               </td>
                               <td className="px-4 py-3 text-center font-medium text-[#475569] text-[12px]">
-                                ₹ {rate.toLocaleString(undefined, {maximumFractionDigits: 2})}
+                                ₹ {rate.toLocaleString(undefined, { maximumFractionDigits: 2 })}
                               </td>
                               <td className="px-4 py-3 text-center font-medium text-[#475569] text-[12px]">
                                 ₹ {con.grossSale.toLocaleString()}
                               </td>
                               <td className="px-4 py-3 text-center text-[#EA580C] font-medium text-[11px]">
-                                -{con.commPercent}% <br/><span className="text-[9px] text-[#F97316] font-normal">(₹ {commissionVal.toLocaleString()})</span>
+                                -{con.commPercent}% <br /><span className="text-[9px] text-[#F97316] font-normal">(₹ {commissionVal.toLocaleString()})</span>
                               </td>
                               <td className="px-4 py-3 text-center font-bold text-[13px] text-[#0F172A]">
                                 ₹ {netRealization.toLocaleString()}
@@ -659,7 +692,7 @@ export default function TransactionsPage() {
         <div className="fixed inset-0 bg-slate-800/95 z-[60] overflow-y-auto print:bg-white">
           <div className="min-h-screen flex flex-col items-center py-4 sm:py-8 print:py-0">
             <div className="w-full max-w-4xl flex flex-col print-modal print:max-w-none">
-              
+
               {/* Toolbar */}
               <div className="bg-gray-900 text-white p-4 flex justify-between items-center rounded-t-xl print:hidden sticky top-0 z-20 shadow-2xl border-b border-gray-700">
                 <h3 className="font-bold text-lg flex items-center gap-2">
@@ -680,55 +713,87 @@ export default function TransactionsPage() {
               {/* Document */}
               <div className="w-full flex bg-gray-300 p-4 sm:p-8 rounded-b-xl print:bg-white print:p-0 print:rounded-none overflow-x-auto">
                 <div className="flex flex-col gap-4 print:gap-0 w-fit shrink-0 items-center mx-auto">
-                  
+
                   {/* Original Copy */}
-                  <div className="bg-white shadow-2xl print:shadow-none shrink-0 p-4 border-2 border-black w-[195mm] h-[135mm] relative text-black flex flex-col">
-                    <div className="absolute top-1 right-2 text-[9px] font-bold border border-black px-1 rounded uppercase">Original For Farmer</div>
-                    <div className="font-mono text-xs space-y-2 mt-2 flex-grow flex flex-col">
-                      <div className="flex items-center justify-between pb-2 border-b-2 border-black shrink-0">
-                        <div className="w-[72px] h-[72px] shrink-0 ml-4">
-                          <img src="/Images/Durvalakashi%20Trading%20Company%20Logo.jpeg" alt="Logo" className="w-full h-full object-contain" />
+                  <div className="bg-white shadow-2xl print:shadow-none shrink-0 p-4 border-2 border-black w-[195mm] h-[135mm] relative text-black flex flex-col font-sans">
+                    <div className="absolute top-1 right-2 text-[10px] font-bold border border-black px-1.5 py-0.5 rounded uppercase bg-slate-100">शेतकरी प्रत (Original)</div>
+                    <div className="font-sans text-xs flex-grow flex flex-col mt-3">
+                      <div className="text-center border-b-2 border-black pb-2 mb-2 flex items-center justify-between">
+                        <div className="w-[60px] h-[60px] shrink-0 ml-2">
+                          <img src="/Images/dtc-logo.jpeg" alt="Logo" className="w-full h-full object-contain grayscale" />
                         </div>
-                        <div className="flex-1 text-center">
-                          <h2 className="text-lg font-bold uppercase">Durvalakshmi TRADING CO.</h2>
-                          <p className="font-semibold">Purchase Receipt / खरेदी पावती</p>
+                        <div className="flex-1">
+                          <p className="text-[10px] font-bold mb-1">|| श्री ||</p>
+                          <h2 className="text-xl font-bold">दुर्वालक्ष्मी ट्रेडिंग कंपनी</h2>
+                          <p className="text-xs font-semibold">शेतमाल खरेदी पावती / पट्टी</p>
                         </div>
-                        <div className="w-[72px] shrink-0 mr-4"></div>
-                      </div>
-                      <div className="flex justify-between font-bold text-[11px]">
-                        <span>Date/तारीख: {selectedPurchase.date}</span>
-                        <span>No: {selectedPurchase.id}</span>
-                      </div>
-                      <div className="py-1 border-b border-black text-[11px]">
-                        <p className="font-bold">Farmer/शेतकरी: {selectedPurchase.farmer}</p>
-                        <p className="font-bold">Crop/पीक: {selectedPurchase.commodity}</p>
-                      </div>
-                      
-                      <div className="flex justify-between pt-1 border-t border-dashed border-black font-bold">
-                        <span>Total Wt (एकूण वजन):</span>
-                        <span>{selectedPurchase.gross.toLocaleString()} {selectedPurchase.unit || 'Kgs'}</span>
-                      </div>
-                      <div className="flex justify-between pb-1 font-bold">
-                        <span>Rate/दर (per {selectedPurchase.unit || 'Kgs'}):</span>
-                        <span>₹ {selectedPurchase.rate}</span>
-                      </div>
-                      
-                      <div className="flex justify-between text-base font-bold pt-2 border-t-2 border-black">
-                        <span>Gross Amount:</span>
-                        <span>₹ {selectedPurchase.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                        <div className="w-[60px] shrink-0 mr-2"></div>
                       </div>
 
-                      <div className="flex justify-between text-base font-black pt-2 mt-1 border-t border-black">
-                        <span>Net Payable/देय रक्कम:</span>
-                        <span>₹ {(selectedPurchase.netPayable || selectedPurchase.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                      <div className="flex justify-between font-bold text-[11px] mb-2 px-1">
+                        <span>पावती क्र. (Receipt No): {selectedPurchase.id}</span>
+                        <span>दिनांक (Date): {selectedPurchase.date}</span>
                       </div>
 
-                      <div className="mt-auto flex justify-between text-[11px] font-bold pt-2 shrink-0">
-                        <div className="text-center w-28 border-t border-black pt-1">
-                          Farmer Signature
+                      <div className="border-2 border-black p-2 mb-3 text-xs bg-slate-50">
+                        <div className="grid grid-cols-2 gap-2 mb-1">
+                          <p><span className="font-bold">शेतकरी (Farmer):</span> {selectedPurchase.farmer}</p>
+                          <p><span className="font-bold">शेतमालाचा प्रकार (Crop):</span> {selectedPurchase.commodity}</p>
                         </div>
-                        <div className="text-center w-28 border-t border-black pt-1">
-                          Auth. Signatory
+                        <div className="grid grid-cols-2 gap-2">
+                          <p><span className="font-bold">एकूण वजन (Weight):</span> {selectedPurchase.gross.toLocaleString()} {selectedPurchase.unit || 'Kgs'}</p>
+                          <p><span className="font-bold">दर (Rate):</span> ₹ {selectedPurchase.rate} / {selectedPurchase.unit || 'Kgs'}</p>
+                        </div>
+                      </div>
+
+                      <table className="w-full border-collapse border-2 border-black text-xs font-bold mb-3">
+                        <thead>
+                          <tr className="border-b-2 border-black bg-slate-200">
+                            <th className="border-r-2 border-black p-1.5 text-left">तपशील (Particulars)</th>
+                            <th className="p-1.5 text-right w-1/3">रक्कम (Amount)</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr className="border-b-2 border-black bg-green-50">
+                            <td className="border-r-2 border-black p-1.5 text-base">एकूण रक्कम (Gross Amount)</td>
+                            <td className="p-1.5 text-right text-base">₹ {selectedPurchase.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                          </tr>
+
+                          {(selectedPurchase.amount * 0.0173 > 0 || selectedPurchase.amount * 0.0074 > 0) && (
+                            <tr>
+                              <td className="border-r-2 border-black p-1 border-b border-black bg-slate-100 text-center" colSpan={2}>
+                                कपाती (Deductions)
+                              </td>
+                            </tr>
+                          )}
+
+                          {selectedPurchase.amount * 0.0173 > 0 && (
+                            <tr className="border-b border-gray-400 border-dashed">
+                              <td className="border-r-2 border-black p-1.5 pl-4">हमाली (Hamali)</td>
+                              <td className="p-1.5 text-right text-red-700">- ₹ {(selectedPurchase.amount * 0.0173).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                            </tr>
+                          )}
+
+                          {selectedPurchase.amount * 0.0074 > 0 && (
+                            <tr className="border-b-2 border-black">
+                              <td className="border-r-2 border-black p-1.5 pl-4">तोलाई (Tolai )</td>
+                              <td className="p-1.5 text-right text-red-700">- ₹ {(selectedPurchase.amount * 0.0074).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                            </tr>
+                          )}
+
+                          <tr className="border-b-2 border-black bg-blue-50 text-sm">
+                            <td className="border-r-2 border-black p-2 font-black text-right text-blue-900">निव्वळ देय रक्कम (Net Payable):</td>
+                            <td className="p-2 text-right font-black text-blue-900">₹ {(selectedPurchase.amount - (selectedPurchase.amount * 0.0173) - (selectedPurchase.amount * 0.0074)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+
+                      <div className="mt-auto flex justify-between text-[11px] font-bold pt-6 shrink-0 px-2">
+                        <div className="text-center w-32 border-t-2 border-black pt-1">
+                          शेतकऱ्याची सही<br />(Farmer Sign)
+                        </div>
+                        <div className="text-center w-32 border-t-2 border-black pt-1">
+                          व्यापाऱ्याची सही<br />(Auth. Signatory)
                         </div>
                       </div>
                     </div>
@@ -740,58 +805,90 @@ export default function TransactionsPage() {
                   </div>
 
                   {/* Duplicate Copy */}
-                  <div className="bg-white shadow-2xl print:shadow-none shrink-0 p-4 border-2 border-black w-[195mm] h-[135mm] relative text-black flex flex-col">
-                    <div className="absolute top-1 right-2 text-[9px] font-bold border border-black px-1 rounded uppercase">Duplicate For Office</div>
-                    <div className="font-mono text-xs space-y-2 mt-2 flex-grow flex flex-col">
-                      <div className="flex items-center justify-between pb-2 border-b-2 border-black shrink-0">
-                        <div className="w-[72px] h-[72px] shrink-0 ml-4">
-                          <img src="/Images/Durvalakashi%20Trading%20Company%20Logo.jpeg" alt="Logo" className="w-full h-full object-contain" />
+                  <div className="bg-white shadow-2xl print:shadow-none shrink-0 p-4 border-2 border-black w-[195mm] h-[135mm] relative text-black flex flex-col font-sans">
+                    <div className="absolute top-1 right-2 text-[10px] font-bold border border-black px-1.5 py-0.5 rounded uppercase bg-slate-100">कार्यालयीन प्रत (For Office)</div>
+                    <div className="font-sans text-xs flex-grow flex flex-col mt-3">
+                      <div className="text-center border-b-2 border-black pb-2 mb-2 flex items-center justify-between">
+                        <div className="w-[60px] h-[60px] shrink-0 ml-2">
+                          <img src="/Images/dtc-logo.jpeg" alt="Logo" className="w-full h-full object-contain grayscale" />
                         </div>
-                        <div className="flex-1 text-center">
-                          <h2 className="text-lg font-bold uppercase">Durvalakshmi TRADING CO.</h2>
-                          <p className="font-semibold">Purchase Receipt / खरेदी पावती</p>
+                        <div className="flex-1">
+                          <p className="text-[10px] font-bold mb-1">|| श्री ||</p>
+                          <h2 className="text-xl font-bold">दुर्वालक्ष्मी ट्रेडिंग कंपनी</h2>
+                          <p className="text-xs font-semibold">शेतमाल खरेदी पावती / पट्टी</p>
                         </div>
-                        <div className="w-[72px] shrink-0 mr-4"></div>
-                      </div>
-                      <div className="flex justify-between font-bold text-[11px]">
-                        <span>Date/तारीख: {selectedPurchase.date}</span>
-                        <span>No: {selectedPurchase.id}</span>
-                      </div>
-                      <div className="py-1 border-b border-black text-[11px]">
-                        <p className="font-bold">Farmer/शेतकरी: {selectedPurchase.farmer}</p>
-                        <p className="font-bold">Crop/पीक: {selectedPurchase.commodity}</p>
-                      </div>
-                      
-                      <div className="flex justify-between pt-1 border-t border-dashed border-black font-bold">
-                        <span>Total Wt (एकूण वजन):</span>
-                        <span>{selectedPurchase.gross.toLocaleString()} {selectedPurchase.unit || 'Kgs'}</span>
-                      </div>
-                      <div className="flex justify-between pb-1 font-bold">
-                        <span>Rate/दर (per {selectedPurchase.unit || 'Kgs'}):</span>
-                        <span>₹ {selectedPurchase.rate}</span>
-                      </div>
-                      
-                      <div className="flex justify-between text-base font-bold pt-2 border-t-2 border-black">
-                        <span>Gross Amount:</span>
-                        <span>₹ {selectedPurchase.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                        <div className="w-[60px] shrink-0 mr-2"></div>
                       </div>
 
-                      <div className="flex justify-between text-base font-black pt-2 mt-1 border-t border-black">
-                        <span>Net Payable/देय रक्कम:</span>
-                        <span>₹ {(selectedPurchase.netPayable || selectedPurchase.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                      <div className="flex justify-between font-bold text-[11px] mb-2 px-1">
+                        <span>पावती क्र. (Receipt No): {selectedPurchase.id}</span>
+                        <span>दिनांक (Date): {selectedPurchase.date}</span>
                       </div>
 
-                      <div className="mt-auto flex justify-between text-[11px] font-bold pt-2 shrink-0">
-                        <div className="text-center w-28 border-t border-black pt-1">
-                          Farmer Signature
+                      <div className="border-2 border-black p-2 mb-3 text-xs bg-slate-50">
+                        <div className="grid grid-cols-2 gap-2 mb-1">
+                          <p><span className="font-bold">शेतकरी (Farmer):</span> {selectedPurchase.farmer}</p>
+                          <p><span className="font-bold">शेतमालाचा प्रकार (Crop):</span> {selectedPurchase.commodity}</p>
                         </div>
-                        <div className="text-center w-28 border-t border-black pt-1">
-                          Auth. Signatory
+                        <div className="grid grid-cols-2 gap-2">
+                          <p><span className="font-bold">एकूण वजन (Weight):</span> {selectedPurchase.gross.toLocaleString()} {selectedPurchase.unit || 'Kgs'}</p>
+                          <p><span className="font-bold">दर (Rate):</span> ₹ {selectedPurchase.rate} / {selectedPurchase.unit || 'Kgs'}</p>
+                        </div>
+                      </div>
+
+                      <table className="w-full border-collapse border-2 border-black text-xs font-bold mb-3">
+                        <thead>
+                          <tr className="border-b-2 border-black bg-slate-200">
+                            <th className="border-r-2 border-black p-1.5 text-left">तपशील (Particulars)</th>
+                            <th className="p-1.5 text-right w-1/3">रक्कम (Amount)</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr className="border-b-2 border-black bg-green-50">
+                            <td className="border-r-2 border-black p-1.5 text-base">एकूण रक्कम (Gross Amount)</td>
+                            <td className="p-1.5 text-right text-base">₹ {selectedPurchase.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                          </tr>
+
+                          {(selectedPurchase.amount * 0.0173 > 0 || selectedPurchase.amount * 0.0074 > 0) && (
+                            <tr>
+                              <td className="border-r-2 border-black p-1 border-b border-black bg-slate-100 text-center" colSpan={2}>
+                                कपाती (Deductions)
+                              </td>
+                            </tr>
+                          )}
+
+                          {selectedPurchase.amount * 0.0173 > 0 && (
+                            <tr className="border-b border-gray-400 border-dashed">
+                              <td className="border-r-2 border-black p-1.5 pl-4">हमाली (Hamali)</td>
+                              <td className="p-1.5 text-right text-red-700">- ₹ {(selectedPurchase.amount * 0.0173).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                            </tr>
+                          )}
+
+                          {selectedPurchase.amount * 0.0074 > 0 && (
+                            <tr className="border-b-2 border-black">
+                              <td className="border-r-2 border-black p-1.5 pl-4">तोलाई (Tolai )</td>
+                              <td className="p-1.5 text-right text-red-700">- ₹ {(selectedPurchase.amount * 0.0074).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                            </tr>
+                          )}
+
+                          <tr className="border-b-2 border-black bg-blue-50 text-sm">
+                            <td className="border-r-2 border-black p-2 font-black text-right text-blue-900">निव्वळ देय रक्कम (Net Payable):</td>
+                            <td className="p-2 text-right font-black text-blue-900">₹ {(selectedPurchase.amount - (selectedPurchase.amount * 0.0173) - (selectedPurchase.amount * 0.0074)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+
+                      <div className="mt-auto flex justify-between text-[11px] font-bold pt-6 shrink-0 px-2">
+                        <div className="text-center w-32 border-t-2 border-black pt-1">
+                          शेतकऱ्याची सही<br />(Farmer Sign)
+                        </div>
+                        <div className="text-center w-32 border-t-2 border-black pt-1">
+                          व्यापाऱ्याची सही<br />(Auth. Signatory)
                         </div>
                       </div>
                     </div>
                   </div>
-                  
+
                 </div>
               </div>
             </div>
@@ -804,7 +901,7 @@ export default function TransactionsPage() {
         <div className="fixed inset-0 bg-slate-800/95 z-[60] overflow-y-auto print:bg-white">
           <div className="min-h-screen flex flex-col items-center py-4 sm:py-8 print:py-0">
             <div className="w-full max-w-4xl flex flex-col print-modal print:max-w-none">
-              
+
               {/* Toolbar */}
               <div className="bg-gray-900 text-white p-4 flex justify-between items-center rounded-t-xl print:hidden sticky top-0 z-20 shadow-2xl border-b border-gray-700">
                 <h3 className="font-bold text-lg flex items-center gap-2">
@@ -890,59 +987,59 @@ export default function TransactionsPage() {
                 <p className="font-bold text-gray-900">{selectedConsignment.id} • {selectedConsignment.date}</p>
                 <p className="text-sm text-gray-700 mt-1">{selectedConsignment.agent} — {selectedConsignment.commodity} ({selectedConsignment.quantity} {selectedConsignment.unit})</p>
               </div>
-              
+
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-semibold text-gray-700 mb-2">Rate per {selectedConsignment.unit} (₹)</label>
-                  <input 
-                    type="number" 
+                  <input
+                    type="number"
                     value={settleRate}
                     onChange={(e) => setSettleRate(e.target.value === "" ? "" : Number(e.target.value))}
                     placeholder="e.g. 1500"
-                    className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-shadow font-bold" 
+                    className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-shadow font-bold"
                   />
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-gray-700 mb-2">Final Gross Sale (₹)</label>
-                  <input 
-                    type="text" 
+                  <input
+                    type="text"
                     value={`₹ ${calcGrossSale.toLocaleString()}`}
                     disabled
-                    className="w-full border border-gray-200 bg-gray-50 rounded-lg px-4 py-2.5 font-bold text-gray-600 outline-none cursor-not-allowed" 
+                    className="w-full border border-gray-200 bg-gray-50 rounded-lg px-4 py-2.5 font-bold text-gray-600 outline-none cursor-not-allowed"
                   />
                 </div>
               </div>
-              
+
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-semibold text-gray-700 mb-2">Agent Commission (%)</label>
-                  <input 
-                    type="number" 
+                  <input
+                    type="number"
                     value={settleCommissionPercent}
                     onChange={(e) => setSettleCommissionPercent(e.target.value === "" ? "" : Number(e.target.value))}
                     placeholder="e.g. 5"
-                    className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-shadow" 
+                    className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-shadow"
                   />
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-gray-700 mb-2">Commission Amt (₹)</label>
-                  <input 
-                    type="text" 
+                  <input
+                    type="text"
                     value={`₹ ${calcCommissionAmount.toLocaleString()}`}
                     disabled
-                    className="w-full border border-gray-200 bg-gray-50 rounded-lg px-4 py-2.5 font-bold text-gray-600 outline-none cursor-not-allowed" 
+                    className="w-full border border-gray-200 bg-gray-50 rounded-lg px-4 py-2.5 font-bold text-gray-600 outline-none cursor-not-allowed"
                   />
                 </div>
               </div>
 
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-2">Other Deductions / Transport Charges (₹)</label>
-                <input 
-                  type="number" 
+                <input
+                  type="number"
                   value={settleOtherCharges}
                   onChange={(e) => setSettleOtherCharges(e.target.value === "" ? "" : Number(e.target.value))}
                   placeholder="e.g. 500"
-                  className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-shadow" 
+                  className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-shadow"
                 />
               </div>
 
@@ -950,14 +1047,14 @@ export default function TransactionsPage() {
                 <span className="font-bold text-gray-700 text-sm uppercase tracking-wide">Net Realization</span>
                 <span className="text-2xl font-black text-indigo-700">₹ {calcNetRealization.toLocaleString()}</span>
               </div>
-              
-              <button 
+
+              <button
                 onClick={async () => {
                   if (settleRate === "") {
                     alert("Please enter the sale rate.");
                     return;
                   }
-                  
+
                   const { data: cData } = await supabase.from('consignments').select('agent_id').eq('dispatch_no', selectedConsignment.id).single();
                   if (!cData) { alert("Consignment not found"); return; }
 
@@ -1022,11 +1119,11 @@ export default function TransactionsPage() {
       <NewPurchaseModal isOpen={isPurchaseModalOpen} onClose={() => setIsPurchaseModalOpen(false)} />
       <NewSaleModal isOpen={isSaleModalOpen} onClose={() => setIsSaleModalOpen(false)} />
       <NewConsignmentModal isOpen={isConsignmentModalOpen} onClose={() => setIsConsignmentModalOpen(false)} />
-      
+
       {showSettleModal && (
-        <SettlePurchaseModal 
-          isOpen={showSettleModal} 
-          onClose={() => setShowSettleModal(false)} 
+        <SettlePurchaseModal
+          isOpen={showSettleModal}
+          onClose={() => setShowSettleModal(false)}
           purchase={selectedPurchase}
           onSuccess={() => setRefreshKey(k => k + 1)}
         />

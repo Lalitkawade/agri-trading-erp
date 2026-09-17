@@ -25,8 +25,28 @@ export default function PartnersPage() {
   const [isFarmerModalOpen, setIsFarmerModalOpen] = useState(false);
   const [isAgentModalOpen, setIsAgentModalOpen] = useState(false);
   const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
+  
+  const [farmerToEdit, setFarmerToEdit] = useState<any>(null);
+  const [agentToEdit, setAgentToEdit] = useState<any>(null);
+  const [customerToEdit, setCustomerToEdit] = useState<any>(null);
+
   const [settleCustomer, setSettleCustomer] = useState<any>(null);
   const [statementPartner, setStatementPartner] = useState<{ partner: any; type: "Farmer" | "Agent" | "Customer" } | null>(null);
+
+  const handleCloseFarmerModal = () => {
+    setIsFarmerModalOpen(false);
+    setFarmerToEdit(null);
+  };
+
+  const handleCloseAgentModal = () => {
+    setIsAgentModalOpen(false);
+    setAgentToEdit(null);
+  };
+
+  const handleCloseCustomerModal = () => {
+    setIsCustomerModalOpen(false);
+    setCustomerToEdit(null);
+  };
 
 
 
@@ -56,9 +76,9 @@ export default function PartnersPage() {
         </div>
       </div>
 
-      <AddFarmerModal isOpen={isFarmerModalOpen} onClose={() => setIsFarmerModalOpen(false)} />
-      <AddAgentModal isOpen={isAgentModalOpen} onClose={() => setIsAgentModalOpen(false)} />
-      <AddCustomerModal isOpen={isCustomerModalOpen} onClose={() => setIsCustomerModalOpen(false)} />
+      <AddFarmerModal isOpen={isFarmerModalOpen} onClose={handleCloseFarmerModal} initialData={farmerToEdit} />
+      <AddAgentModal isOpen={isAgentModalOpen} onClose={handleCloseAgentModal} initialData={agentToEdit} />
+      <AddCustomerModal isOpen={isCustomerModalOpen} onClose={handleCloseCustomerModal} initialData={customerToEdit} />
       <SettleCustomerModal isOpen={!!settleCustomer} onClose={() => setSettleCustomer(null)} customer={settleCustomer} onSuccess={() => setSettleCustomer(null)} />
       
       <PartnerStatementModal 
@@ -128,7 +148,7 @@ export default function PartnersPage() {
                   </td>
                   <td className="px-5 py-4 text-right">
                     <button onClick={() => setStatementPartner({ partner: farmer, type: "Farmer" })} className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-[12px] font-semibold px-3 py-1.5 rounded-md transition-colors mr-2 inline-block">Ledger</button>
-                    <button className="bg-blue-50 hover:bg-blue-100 text-blue-600 text-[12px] font-semibold px-3 py-1.5 rounded-md transition-colors inline-block">Edit</button>
+                    <button onClick={() => { setFarmerToEdit(farmer); setIsFarmerModalOpen(true); }} className="bg-blue-50 hover:bg-blue-100 text-blue-600 text-[12px] font-semibold px-3 py-1.5 rounded-md transition-colors inline-block">Edit</button>
                   </td>
                 </tr>
               ))}
@@ -158,7 +178,7 @@ export default function PartnersPage() {
                   </td>
                   <td className="px-5 py-4 text-right">
                     <button onClick={() => setStatementPartner({ partner: agent, type: "Agent" })} className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-[12px] font-semibold px-3 py-1.5 rounded-md transition-colors mr-2 inline-block">Ledger</button>
-                    <button className="bg-blue-50 hover:bg-blue-100 text-blue-600 text-[12px] font-semibold px-3 py-1.5 rounded-md transition-colors inline-block">Edit</button>
+                    <button onClick={() => { setAgentToEdit(agent); setIsAgentModalOpen(true); }} className="bg-blue-50 hover:bg-blue-100 text-blue-600 text-[12px] font-semibold px-3 py-1.5 rounded-md transition-colors inline-block">Edit</button>
                   </td>
                 </tr>
               ))}
@@ -192,7 +212,7 @@ export default function PartnersPage() {
                       </button>
                     )}
                     <button onClick={() => setStatementPartner({ partner: customer, type: "Customer" })} className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-[12px] font-semibold px-3 py-1.5 rounded-md transition-colors mr-2 inline-block">Ledger</button>
-                    <button className="bg-blue-50 hover:bg-blue-100 text-blue-600 text-[12px] font-semibold px-3 py-1.5 rounded-md transition-colors inline-block">Edit</button>
+                    <button onClick={() => { setCustomerToEdit(customer); setIsCustomerModalOpen(true); }} className="bg-blue-50 hover:bg-blue-100 text-blue-600 text-[12px] font-semibold px-3 py-1.5 rounded-md transition-colors inline-block">Edit</button>
                   </td>
                 </tr>
               ))}

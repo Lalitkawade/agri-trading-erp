@@ -12,7 +12,7 @@ interface NewConsignmentModalProps {
 }
 
 export default function NewConsignmentModal({ isOpen, onClose }: NewConsignmentModalProps) {
-  const { agents, commodities, warehouses, addExpense, addTransaction } = useStore();
+  const { agents, commodities, warehouses, addExpense, addTransaction, addConsignment } = useStore();
   const [selectedAgentId, setSelectedAgentId] = useState("");
   const [selectedCommodity, setSelectedCommodity] = useState("");
   const [selectedGodown, setSelectedGodown] = useState("");
@@ -97,6 +97,8 @@ export default function NewConsignmentModal({ isOpen, onClose }: NewConsignmentM
       alert("Failed to save consignment to database: " + consignmentError.message);
       return;
     }
+
+    addConsignment(insertedConsignment);
 
     addTransaction({
       type: "Consignment",

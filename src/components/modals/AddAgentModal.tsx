@@ -1,17 +1,32 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Modal from "../Modal";
-import { useStore } from "@/store/StoreContext";
+import { useStore, Agent } from "@/store/StoreContext";
 
 interface AddAgentModalProps {
   isOpen: boolean;
   onClose: () => void;
+  initialData?: Agent;
 }
 
-export default function AddAgentModal({ isOpen, onClose }: AddAgentModalProps) {
-  const { addAgent } = useStore();
+export default function AddAgentModal({ isOpen, onClose, initialData }: AddAgentModalProps) {
+  const { addAgent, updateAgent } = useStore();
   const [newAgent, setNewAgent] = useState({ name: "", location: "", phone: "", commission: "", balance: 0 });
+
+  useEffect(() => {
+    if (initialData) {
+      setNewAgent({
+        name: initialData.name || "",
+        location: initialData.location || "",
+        phone: initialData.phone || "",
+        commission: "", // If you store commission, fetch it from initialData
+        balance: initialData.balance || 0
+      });
+    } else {
+      setNewAgent({ name: "", location: "", phone: "", commission: "", balance: 0 });
+    }
+  }, [initialData, isOpen]);
 
   const handleSave = () => {
     if (!newAgent.name) {
@@ -19,22 +34,30 @@ export default function AddAgentModal({ isOpen, onClose }: AddAgentModalProps) {
       return;
     }
     
-    // We omit commission here or pass it if the type supported it.
-    // For now, we only pass what Agent type expects.
-    addAgent({
-      name: newAgent.name,
-      location: newAgent.location,
-      phone: newAgent.phone,
-      balance: newAgent.balance
-    });
+    if (initialData) {
+      updateAgent({
+        ...initialData,
+        name: newAgent.name,
+        location: newAgent.location,
+        phone: newAgent.phone
+      });
+      alert("Agent updated successfully!");
+    } else {
+      addAgent({
+        name: newAgent.name,
+        location: newAgent.location,
+        phone: newAgent.phone,
+        balance: newAgent.balance
+      });
+      alert("Agent added successfully!");
+    }
     
-    alert("Agent added successfully!");
     setNewAgent({ name: "", location: "", phone: "", commission: "", balance: 0 });
     onClose();
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Add New Agent" maxWidth="max-w-md">
+    <Modal isOpen={isOpen} onClose={onClose} title={initialData ? "Edit Agent" : "Add New Agent"} maxWidth="max-w-md">
       <div className="space-y-4">
         <div>
           <label className="block text-sm font-semibold text-slate-700 mb-1.5">Agent Name</label>
@@ -84,7 +107,7 @@ export default function AddAgentModal({ isOpen, onClose }: AddAgentModalProps) {
             onClick={handleSave}
             className="px-6 py-2.5 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-md hover:shadow-lg transition-all transform hover:-translate-y-0.5"
           >
-            Save Agent
+            {initialData ? "Update Agent" : "Save Agent"}
           </button>
         </div>
       </div>

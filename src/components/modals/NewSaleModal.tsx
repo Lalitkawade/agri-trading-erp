@@ -19,7 +19,7 @@ interface NewSaleModalProps {
 }
 
 export default function NewSaleModal({ isOpen, onClose }: NewSaleModalProps) {
-  const { customers, commodities, warehouses, addTransaction, updateCustomerBalance } = useStore();
+  const { customers, commodities, warehouses, addTransaction, updateCustomerBalance, addSale } = useStore();
   const [selectedCustomerId, setSelectedCustomerId] = useState("");
   const [selectedCommodity, setSelectedCommodity] = useState("");
   const [selectedGodown, setSelectedGodown] = useState("");
@@ -174,6 +174,8 @@ export default function NewSaleModal({ isOpen, onClose }: NewSaleModalProps) {
         alert("Failed to save sale to database: " + saleError.message);
         return;
       }
+
+      addSale(insertedSale);
 
       addTransaction({
         type: "Sale",

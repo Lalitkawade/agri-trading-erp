@@ -67,11 +67,14 @@ export interface Warehouse {
 interface StoreState {
   farmers: Farmer[];
   addFarmer: (farmer: Omit<Farmer, "id">) => Promise<void>;
+  updateFarmer: (farmer: Farmer) => Promise<void>;
   updateFarmerBalance: (id: string, amountToAdd: number) => Promise<void>;
   agents: Agent[];
   addAgent: (agent: Omit<Agent, "id">) => Promise<void>;
+  updateAgent: (agent: Agent) => Promise<void>;
   customers: Customer[];
   addCustomer: (customer: Omit<Customer, "id">) => Promise<void>;
+  updateCustomer: (customer: Customer) => Promise<void>;
   updateCustomerBalance: (id: string, amountToAdd: number) => Promise<void>;
   transactions: Transaction[];
   addTransaction: (tx: Omit<Transaction, "id"> & { display_id?: string }) => Promise<void>;
@@ -82,8 +85,11 @@ interface StoreState {
   warehouses: Warehouse[];
   addWarehouse: (warehouse: Warehouse) => void;
   purchases: any[];
+  addPurchase: (purchase: any) => void;
   sales: any[];
+  addSale: (sale: any) => void;
   consignments: any[];
+  addConsignment: (consignment: any) => void;
   settleConsignment: (id: string, grossSale: number, commissionPercent: number, netRealization: number, agentId: string) => Promise<void>;
   loading: boolean;
   isMobileMenuOpen: boolean;
@@ -263,6 +269,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const updateFarmer = async (farmer: Farmer) => {
+    const { error } = await supabase.from("farmers").update(farmer).eq("id", farmer.id);
+    if (!error) {
+      setFarmers(prev => prev.map(f => f.id === farmer.id ? farmer : f));
+    }
+  };
+
   const updateCustomerBalance = async (id: string, amountToAdd: number) => {
     const customer = customers.find(c => c.id === id);
     if (!customer) return;
@@ -281,10 +294,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const updateAgent = async (agent: Agent) => {
+    const { error } = await supabase.from("agents").update(agent).eq("id", agent.id);
+    if (!error) {
+      setAgents(prev => prev.map(a => a.id === agent.id ? agent : a));
+    }
+  };
+
   const addCustomer = async (customer: Omit<Customer, "id">) => {
     const { data, error } = await supabase.from("customers").insert([customer]).select().single();
     if (!error && data) {
       setCustomers((prev) => [data, ...prev]);
+    }
+  };
+
+  const updateCustomer = async (customer: Customer) => {
+    const { error } = await supabase.from("customers").update(customer).eq("id", customer.id);
+    if (!error) {
+      setCustomers(prev => prev.map(c => c.id === customer.id ? customer : c));
     }
   };
 
@@ -356,6 +383,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setCommodities(prev => [...prev, commodity]);
   };
 
+  const addPurchase = (purchase: any) => {
+    setPurchases(prev => [purchase, ...prev]);
+  };
+
+  const addSale = (sale: any) => {
+    setSales(prev => [sale, ...prev]);
+  };
+
+  const addConsignment = (consignment: any) => {
+    setConsignments(prev => [consignment, ...prev]);
+  };
+
   const settleConsignment = async (id: string, grossSale: number, commissionPercent: number, netRealization: number, agentId: string) => {
     // 1. Update Consignment in Supabase
     const { error: consignmentError } = await supabase.from("consignments")
@@ -408,14 +447,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <StoreContext.Provider value={{ farmers, addFarmer, updateFarmerBalance, agents, addAgent, customers, addCustomer, updateCustomerBalance, transactions, addTransaction, expenses, addExpense,
+    <StoreContext.Provider value={{ farmers, addFarmer, updateFarmer, updateFarmerBalance, agents, addAgent, updateAgent, customers, addCustomer, updateCustomer, updateCustomerBalance, transactions, addTransaction, expenses, addExpense,
         commodities,
         addCommodity,
         warehouses,
         addWarehouse,
         purchases,
+        addPurchase,
         sales,
+        addSale,
         consignments,
+        addConsignment,
         settleConsignment,
         loading,
         isMobileMenuOpen,

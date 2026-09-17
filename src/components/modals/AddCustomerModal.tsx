@@ -1,20 +1,48 @@
 "use client";
 
-import { useState } from "react";
-import { useStore } from "@/store/StoreContext";
+import { useState, useEffect } from "react";
+import { useStore, Customer } from "@/store/StoreContext";
 import Modal from "../Modal";
 
 interface AddCustomerModalProps {
   isOpen: boolean;
   onClose: () => void;
+  initialData?: Customer;
 }
 
-export default function AddCustomerModal({ isOpen, onClose }: AddCustomerModalProps) {
-  const { addCustomer } = useStore();
+export default function AddCustomerModal({ isOpen, onClose, initialData }: AddCustomerModalProps) {
+  const { addCustomer, updateCustomer } = useStore();
   const [newCustomer, setNewCustomer] = useState({ 
+
     name: "", company: "", phone: "", location: "", balance: 0,
     address: "", state: "", state_code: "", gstin: ""
   });
+
+  useEffect(() => {
+    if (initialData) {
+      // name in DB is usually "Company - Person", we try to split or just put it in name
+      const nameParts = initialData.name.split(" - ");
+      const company = nameParts.length > 1 ? nameParts[0] : "";
+      const person = nameParts.length > 1 ? nameParts[1] : initialData.name;
+      
+      setNewCustomer({
+        name: person || "",
+        company: company || "",
+        phone: initialData.phone || "",
+        location: "", // not used in DB schema, omitting mapping
+        balance: initialData.balance || 0,
+        address: initialData.address || "",
+        state: initialData.state || "",
+        state_code: initialData.state_code || "",
+        gstin: initialData.gstin || ""
+      });
+    } else {
+      setNewCustomer({ 
+        name: "", company: "", phone: "", location: "", balance: 0,
+        address: "", state: "", state_code: "", gstin: ""
+      });
+    }
+  }, [initialData, isOpen]);
 
   const handleSave = () => {
     if (!newCustomer.name || !newCustomer.company) {
@@ -33,7 +61,15 @@ export default function AddCustomerModal({ isOpen, onClose }: AddCustomerModalPr
       gstin: newCustomer.gstin
     };
     
-    addCustomer(customerToSave);
+    if (initialData) {
+      updateCustomer({
+        ...initialData,
+        ...customerToSave
+      });
+    } else {
+      addCustomer(customerToSave as any);
+    }
+    
     setNewCustomer({ 
       name: "", company: "", phone: "", location: "", balance: 0,
       address: "", state: "", state_code: "", gstin: ""
@@ -123,7 +159,7 @@ export default function AddCustomerModal({ isOpen, onClose }: AddCustomerModalPr
           onClick={handleSave}
           className="px-6 py-2.5 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-md hover:shadow-lg transition-all transform hover:-translate-y-0.5"
         >
-          Save Customer
+          {initialData ? "Update Customer" : "Save Customer"}
         </button>
       </div>
     </Modal>
