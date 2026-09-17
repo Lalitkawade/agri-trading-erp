@@ -114,20 +114,20 @@ const InvoiceCopy = ({ data, copyLabel }: { data: InvoiceData, copyLabel: string
 
       {/* Main Item Table */}
       <div className="flex-1 flex flex-col border-b border-black text-[9px] overflow-hidden">
-        <table className="w-full text-left border-collapse h-full flex flex-col">
-          <thead className="border-b border-black block shrink-0 bg-gray-50/50">
-            <tr className="flex">
-              <th className="p-1 border-r border-black text-center w-8">Sr.</th>
-              <th className="p-1 border-r border-black flex-1">Description of Goods</th>
-              <th className="p-1 border-r border-black text-center w-12">HSN</th>
-              <th className="p-1 border-r border-black text-center w-12">GST</th>
-              <th className="p-1 border-r border-black text-right w-10">Bags</th>
-              <th className="p-1 border-r border-black text-right w-16">Qty</th>
-              <th className="p-1 border-r border-black text-right w-16">Rate</th>
-              <th className="p-1 text-right w-20">Amount</th>
-            </tr>
-          </thead>
-          <tbody className="flex-1 block overflow-hidden relative">
+        <div className="w-full text-left border-collapse h-full flex flex-col">
+          <div className="border-b border-black block shrink-0 bg-gray-50/50 font-bold">
+            <div className="flex">
+              <div className="p-1 border-r border-black text-center w-8">Sr.</div>
+              <div className="p-1 border-r border-black flex-1">Description of Goods</div>
+              <div className="p-1 border-r border-black text-center w-12">HSN</div>
+              <div className="p-1 border-r border-black text-center w-12">GST</div>
+              <div className="p-1 border-r border-black text-right w-10">Bags</div>
+              <div className="p-1 border-r border-black text-right w-16">Qty</div>
+              <div className="p-1 border-r border-black text-right w-16">Rate</div>
+              <div className="p-1 text-right w-20">Amount</div>
+            </div>
+          </div>
+          <div className="flex-1 block overflow-hidden relative">
             {/* Draw column borders to the bottom using absolute positioning */}
             <div className="absolute inset-0 flex pointer-events-none">
               <div className="w-8 border-r border-black h-full"></div>
@@ -142,33 +142,33 @@ const InvoiceCopy = ({ data, copyLabel }: { data: InvoiceData, copyLabel: string
 
             <div className="relative z-10 h-full">
               {items.map((item, idx) => (
-                <tr key={idx} className="flex border-b border-gray-300">
-                  <td className="p-1 text-center w-8">{item.sr}</td>
-                  <td className="p-1 flex-1 font-semibold">{item.description}</td>
-                  <td className="p-1 text-center w-12">{item.hsn || " "}</td>
-                  <td className="p-1 text-center w-12">{item.gstRate || " "}</td>
-                  <td className="p-1 text-right w-10">{item.bags || " "}</td>
-                  <td className="p-1 text-right w-16 whitespace-nowrap">
+                <div key={idx} className="flex border-b border-gray-300">
+                  <div className="p-1 text-center w-8">{item.sr}</div>
+                  <div className="p-1 flex-1 font-semibold">{item.description}</div>
+                  <div className="p-1 text-center w-12">{item.hsn || " "}</div>
+                  <div className="p-1 text-center w-12">{item.gstRate || " "}</div>
+                  <div className="p-1 text-right w-10">{item.bags || " "}</div>
+                  <div className="p-1 text-right w-16 whitespace-nowrap">
                     {item.qty.toLocaleString()} {item.unit}
-                  </td>
-                  <td className="p-1 text-right w-16">{item.rate.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                  <td className="p-1 text-right w-20 font-bold">{item.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                </tr>
+                  </div>
+                  <div className="p-1 text-right w-16">{item.rate.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                  <div className="p-1 text-right w-20 font-bold">{item.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                </div>
               ))}
             </div>
-          </tbody>
-          <tfoot className="border-t border-black font-bold block shrink-0">
-            <tr className="flex">
-              <td className="p-1 border-r border-black text-right flex-1">Total</td>
-              <td className="p-1 border-r border-black text-right w-10">{totals.totalBags || " "}</td>
-              <td className="p-1 border-r border-black text-right w-16">{totals.totalQty}</td>
-              <td className="p-1 border-r border-black w-16"></td>
-              <td className="p-1 text-right w-20 font-bold">
+          </div>
+          <div className="border-t border-black font-bold block shrink-0">
+            <div className="flex">
+              <div className="p-1 border-r border-black text-right flex-1">Total</div>
+              <div className="p-1 border-r border-black text-right w-10">{totals.totalBags || " "}</div>
+              <div className="p-1 border-r border-black text-right w-16">{totals.totalQty}</div>
+              <div className="p-1 border-r border-black w-16"></div>
+              <div className="p-1 text-right w-20 font-bold">
                 {totals.basicAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </td>
-            </tr>
-          </tfoot>
-        </table>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Lower Section */}
