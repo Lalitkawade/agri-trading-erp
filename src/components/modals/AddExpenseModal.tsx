@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useStore } from "@/store/StoreContext";
 import Modal from "../Modal";
+import CustomDropdown from "../CustomDropdown";
 
 interface AddExpenseModalProps {
   isOpen: boolean;
@@ -43,18 +44,18 @@ export default function AddExpenseModal({ isOpen, onClose }: AddExpenseModalProp
       <div className="space-y-4">
         <div>
           <label className="block text-sm font-semibold text-slate-700 mb-1.5">Expense Category</label>
-          <select
+          <CustomDropdown
             value={newExpense.category}
-            onChange={(e) => setNewExpense({ ...newExpense, category: e.target.value })}
-            className="w-full bg-slate-50 border border-slate-200 focus:bg-white rounded-xl px-4 py-3 outline-none focus:ring-2 transition-all shadow-sm focus:ring-green-500 bg-white"
-          >
-            <option value="Transport">Transport / Logistics</option>
-            <option value="Labour">Labour / Hamali</option>
-            <option value="Maintenance">Maintenance & Repairs</option>
-            <option value="Office">Office & Admin</option>
-            <option value="Electricity">Electricity</option>
-            <option value="Misc">Miscellaneous</option>
-          </select>
+            onChange={(val) => setNewExpense({ ...newExpense, category: val })}
+            options={[
+              { value: "Transport", label: "Transport / Logistics" },
+              { value: "Labour", label: "Labour / Hamali" },
+              { value: "Maintenance", label: "Maintenance & Repairs" },
+              { value: "Office", label: "Office & Admin" },
+              { value: "Electricity", label: "Electricity" },
+              { value: "Misc", label: "Miscellaneous" }
+            ]}
+          />
         </div>
         <div>
           <label className="block text-sm font-semibold text-slate-700 mb-1.5">Amount (₹)</label>
@@ -63,7 +64,7 @@ export default function AddExpenseModal({ isOpen, onClose }: AddExpenseModalProp
             value={newExpense.amount}
             onChange={(e) => setNewExpense({ ...newExpense, amount: e.target.value })}
             placeholder="e.g. 1500"
-            className="w-full bg-slate-50 border border-slate-200 focus:bg-white rounded-xl px-4 py-3 outline-none focus:ring-2 transition-all shadow-sm focus:ring-green-500"
+            className="w-full bg-slate-50 border border-slate-200 focus:bg-white rounded-xl px-4 py-3 outline-none focus:ring-2 transition-all shadow-sm focus:ring-green-500 text-slate-900 placeholder-slate-400"
           />
         </div>
         <div>
@@ -72,7 +73,7 @@ export default function AddExpenseModal({ isOpen, onClose }: AddExpenseModalProp
             type="text"
             value={newExpense.date}
             onChange={(e) => setNewExpense({ ...newExpense, date: e.target.value })}
-            className="w-full bg-slate-50 border border-slate-200 focus:bg-white rounded-xl px-4 py-3 outline-none focus:ring-2 transition-all shadow-sm focus:ring-green-500"
+            className="w-full bg-slate-50 border border-slate-200 focus:bg-white rounded-xl px-4 py-3 outline-none focus:ring-2 transition-all shadow-sm focus:ring-green-500 text-slate-900 placeholder-slate-400"
           />
         </div>
         <div>
@@ -82,7 +83,7 @@ export default function AddExpenseModal({ isOpen, onClose }: AddExpenseModalProp
             onChange={(e) => setNewExpense({ ...newExpense, description: e.target.value })}
             placeholder="e.g. Truck rent to APMC"
             rows={2}
-            className="w-full bg-slate-50 border border-slate-200 focus:bg-white rounded-xl px-4 py-3 outline-none focus:ring-2 transition-all shadow-sm focus:ring-green-500 resize-none"
+            className="w-full bg-slate-50 border border-slate-200 focus:bg-white rounded-xl px-4 py-3 outline-none focus:ring-2 transition-all shadow-sm focus:ring-green-500 resize-none text-slate-900 placeholder-slate-400"
           />
         </div>
         <div className="pt-4 flex justify-end gap-3 border-t border-slate-100/80 mt-6">

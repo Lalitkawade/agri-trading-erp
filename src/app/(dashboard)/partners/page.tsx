@@ -2,36 +2,36 @@
 
 import { useStore } from "@/store/StoreContext";
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import AddFarmerModal from "@/components/modals/AddFarmerModal";
 import AddAgentModal from "@/components/modals/AddAgentModal";
-import AddCustomerModal from "@/components/modals/AddCustomerModal";
-import SettleCustomerModal from "@/components/modals/SettleCustomerModal";
 import PartnerStatementModal from "@/components/modals/PartnerStatementModal";
+import RecordFarmerPaymentModal from "@/components/modals/RecordFarmerPaymentModal";
 
-type TabType = "Farmers" | "Agents" | "Customers";
+type TabType = "Farmers" | "Agents";
 
 export default function PartnersPage() {
-  const { customers, farmers, agents } = useStore();
+  const router = useRouter();
+  const { farmers, agents } = useStore();
   const [activeTab, setActiveTab] = useState<TabType>("Farmers");
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const type = params.get("type");
     if (type === "agent") setActiveTab("Agents");
-    else if (type === "customer") setActiveTab("Customers");
     else if (type === "farmer") setActiveTab("Farmers");
   }, []);
 
   const [isFarmerModalOpen, setIsFarmerModalOpen] = useState(false);
   const [isAgentModalOpen, setIsAgentModalOpen] = useState(false);
-  const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
   
   const [farmerToEdit, setFarmerToEdit] = useState<any>(null);
   const [agentToEdit, setAgentToEdit] = useState<any>(null);
-  const [customerToEdit, setCustomerToEdit] = useState<any>(null);
 
-  const [settleCustomer, setSettleCustomer] = useState<any>(null);
-  const [statementPartner, setStatementPartner] = useState<{ partner: any; type: "Farmer" | "Agent" | "Customer" } | null>(null);
+  const [statementPartner, setStatementPartner] = useState<{ partner: any; type: "Farmer" | "Agent" } | null>(null);
+
+  const [farmerToPay, setFarmerToPay] = useState<any>(null);
+  const [isFarmerPaymentModalOpen, setIsFarmerPaymentModalOpen] = useState(false);
 
   const handleCloseFarmerModal = () => {
     setIsFarmerModalOpen(false);
@@ -41,11 +41,6 @@ export default function PartnersPage() {
   const handleCloseAgentModal = () => {
     setIsAgentModalOpen(false);
     setAgentToEdit(null);
-  };
-
-  const handleCloseCustomerModal = () => {
-    setIsCustomerModalOpen(false);
-    setCustomerToEdit(null);
   };
 
 
@@ -68,18 +63,19 @@ export default function PartnersPage() {
               + Add Agent
             </button>
           )}
-          {activeTab === "Customers" && (
-            <button onClick={() => setIsCustomerModalOpen(true)} className="bg-[#16A34A] hover:bg-green-700 text-white text-[14px] px-4 py-2 rounded-[10px] font-medium transition-all shadow-sm flex items-center gap-2">
-              + Add Customer
-            </button>
-          )}
         </div>
       </div>
 
       <AddFarmerModal isOpen={isFarmerModalOpen} onClose={handleCloseFarmerModal} initialData={farmerToEdit} />
       <AddAgentModal isOpen={isAgentModalOpen} onClose={handleCloseAgentModal} initialData={agentToEdit} />
-      <AddCustomerModal isOpen={isCustomerModalOpen} onClose={handleCloseCustomerModal} initialData={customerToEdit} />
-      <SettleCustomerModal isOpen={!!settleCustomer} onClose={() => setSettleCustomer(null)} customer={settleCustomer} onSuccess={() => setSettleCustomer(null)} />
+      <RecordFarmerPaymentModal 
+        isOpen={isFarmerPaymentModalOpen} 
+        onClose={() => {
+          setIsFarmerPaymentModalOpen(false);
+          setFarmerToPay(null);
+        }} 
+        farmerId={farmerToPay?.id} 
+      />
       
       <PartnerStatementModal 
         isOpen={!!statementPartner} 
@@ -90,7 +86,7 @@ export default function PartnersPage() {
 
       {/* TABS */}
       <div className="flex border-b border-[#E7EAF0] mb-6">
-        {(["Farmers", "Agents", "Customers"] as TabType[]).map((tab) => (
+        {(["Farmers", "Agents"] as TabType[]).map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
@@ -111,7 +107,7 @@ export default function PartnersPage() {
             <thead className="bg-[#F6F7FB] border-b border-[#E7EAF0]">
               <tr>
                 <th className="px-5 py-3 text-[11px] font-semibold text-[#64748B] uppercase tracking-wider w-[30%]">
-                  {activeTab === "Farmers" ? "Farmer Name" : activeTab === "Agents" ? "Agency Name" : "Customer Name"}
+                  {activeTab === "Farmers" ? "Farmer Name" : "Agency Name"}
                 </th>
                 <th className="px-5 py-3 text-[11px] font-semibold text-[#64748B] uppercase tracking-wider w-[25%]">Contact Info</th>
                 <th className="px-5 py-3 text-[11px] font-semibold text-[#64748B] uppercase tracking-wider w-[25%]">Ledger Balance</th>
@@ -147,6 +143,7 @@ export default function PartnersPage() {
                     )}
                   </td>
                   <td className="px-5 py-4 text-right">
+                    <button onClick={() => { setFarmerToPay(farmer); setIsFarmerPaymentModalOpen(true); }} className="bg-indigo-50 hover:bg-indigo-100 text-indigo-600 text-[12px] font-semibold px-3 py-1.5 rounded-md transition-colors mr-2 inline-block">Payment</button>
                     <button onClick={() => setStatementPartner({ partner: farmer, type: "Farmer" })} className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-[12px] font-semibold px-3 py-1.5 rounded-md transition-colors mr-2 inline-block">Ledger</button>
                     <button onClick={() => { setFarmerToEdit(farmer); setIsFarmerModalOpen(true); }} className="bg-blue-50 hover:bg-blue-100 text-blue-600 text-[12px] font-semibold px-3 py-1.5 rounded-md transition-colors inline-block">Edit</button>
                   </td>
@@ -154,9 +151,9 @@ export default function PartnersPage() {
               ))}
 
               {activeTab === "Agents" && agents.map((agent) => (
-                <tr key={agent.id} className="hover:bg-slate-50/50 transition-colors">
+                <tr key={agent.id} onClick={() => router.push(`/partners/agent/${agent.id}`)} className="hover:bg-slate-50/50 transition-colors cursor-pointer group">
                   <td className="px-5 py-4 font-semibold text-[#0F172A] flex items-center gap-3 text-[14px]">
-                    <div className="w-8 h-8 rounded-full bg-purple-100 text-purple-700 flex items-center justify-center font-bold text-xs">
+                    <div className="w-8 h-8 rounded-full bg-purple-100 text-purple-700 flex items-center justify-center font-bold text-xs group-hover:bg-purple-600 group-hover:text-white transition-colors">
                       {agent.name.charAt(0)}
                     </div>
                     {agent.name}
@@ -177,42 +174,7 @@ export default function PartnersPage() {
                     )}
                   </td>
                   <td className="px-5 py-4 text-right">
-                    <button onClick={() => setStatementPartner({ partner: agent, type: "Agent" })} className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-[12px] font-semibold px-3 py-1.5 rounded-md transition-colors mr-2 inline-block">Ledger</button>
-                    <button onClick={() => { setAgentToEdit(agent); setIsAgentModalOpen(true); }} className="bg-blue-50 hover:bg-blue-100 text-blue-600 text-[12px] font-semibold px-3 py-1.5 rounded-md transition-colors inline-block">Edit</button>
-                  </td>
-                </tr>
-              ))}
-
-              {activeTab === "Customers" && customers.map((customer) => (
-                <tr key={customer.id} className="hover:bg-slate-50/50 transition-colors">
-                  <td className="px-5 py-4 font-semibold text-[#0F172A] flex items-center gap-3 text-[14px]">
-                    <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-xs">
-                      {customer.name.charAt(0)}
-                    </div>
-                    {customer.name}
-                  </td>
-                  <td className="px-5 py-4">
-                    <p className="text-[#0F172A] text-[14px] font-medium">{customer.phone}</p>
-                  </td>
-                  <td className="px-5 py-4">
-                    {customer.balance > 0 ? (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#FEF3C7] text-[#D97706] border border-orange-200">
-                        ₹ {customer.balance.toLocaleString()} (Receivable)
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#F8FAFC] text-[#64748B] border border-[#E7EAF0]">
-                        Settled
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-5 py-4 text-right">
-                    {customer.balance > 0 && (
-                      <button onClick={() => setSettleCustomer(customer)} className="bg-green-50 hover:bg-green-100 text-green-700 text-[12px] font-bold px-3 py-1.5 rounded-md transition-colors mr-2 inline-block border border-green-200 shadow-sm">
-                        Settle
-                      </button>
-                    )}
-                    <button onClick={() => setStatementPartner({ partner: customer, type: "Customer" })} className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-[12px] font-semibold px-3 py-1.5 rounded-md transition-colors mr-2 inline-block">Ledger</button>
-                    <button onClick={() => { setCustomerToEdit(customer); setIsCustomerModalOpen(true); }} className="bg-blue-50 hover:bg-blue-100 text-blue-600 text-[12px] font-semibold px-3 py-1.5 rounded-md transition-colors inline-block">Edit</button>
+                    <button onClick={(e) => { e.stopPropagation(); setAgentToEdit(agent); setIsAgentModalOpen(true); }} className="bg-blue-50 hover:bg-blue-100 text-blue-600 text-[12px] font-semibold px-3 py-1.5 rounded-md transition-colors inline-block">Edit</button>
                   </td>
                 </tr>
               ))}

@@ -6,7 +6,8 @@ import { useStore } from "@/store/StoreContext";
 
 export default function CommoditiesPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const { commodities: commoditiesData, purchases, sales, consignments } = useStore();
+  const [editingCommodity, setEditingCommodity] = useState<{ id: string; name: string; unit: string } | null>(null);
+  const { commodities: commoditiesData, purchases, sales, agentDispatches, agentRequirements, deleteCommodity } = useStore();
 
   const commodities = useMemo(() => {
     if (!commoditiesData) return [];
@@ -14,7 +15,12 @@ export default function CommoditiesPage() {
     return commoditiesData.map(c => {
       const commodityPurchases = (purchases || []).filter(p => p.commodity === c.name);
       const commoditySales = (sales || []).filter(s => s.commodity === c.name);
-      const commodityConsignments = (consignments || []).filter(disp => disp.commodity === c.name);
+      
+      // Match dispatches to their requirement to find the commodity
+      const commodityConsignments = (agentDispatches || []).filter(disp => {
+        const req = (agentRequirements || []).find((r: any) => r.id === disp.agent_requirement_id);
+        return req && req.commodity === c.name;
+      });
 
       const locationMap = new Map<string, number>();
       let totalPurchased = 0;
@@ -27,9 +33,15 @@ export default function CommoditiesPage() {
         return value; // Default Kg
       };
 
+      const convertFromBase = (valueInKg: number, unit?: string) => {
+        if (unit === "Quintal" || unit === "Qtl") return valueInKg / 100;
+        if (unit === "Tonn") return valueInKg / 1000;
+        return valueInKg;
+      };
+
       commodityPurchases.forEach(p => {
          const grossPurchased = convertToBase(p.gross_weight || 0, p.unit); 
-         const waste = convertToBase(p.expected_waste || 0, p.unit);
+         const waste = Number(p.expected_waste) || 0; // waste is always in Kg
          const netPurchased = grossPurchased - waste;
          
          totalPurchased += netPurchased;
@@ -55,22 +67,27 @@ export default function CommoditiesPage() {
          }
       });
       
-      commodityConsignments.forEach(c => {
-         const qtyDispatched = convertToBase(Number(c.quantity) || 0, c.unit);
+      let totalDispatched = 0;
+      commodityConsignments.forEach(disp => {
+         const qtyDispatched = convertToBase(Number(disp.quantity) || 0, c.unit);
+         const wasteDispatched = Number(disp.waste_kg) || 0; // waste_kg is always in Kg
+         totalDispatched += (qtyDispatched + wasteDispatched);
+         
+         // Add to revenue
+         totalRevenue += Number(disp.total_amount) || 0;
          totalSold += qtyDispatched;
-         if (c.status === 'Settled') {
-           totalRevenue += Number(c.net_realization) || 0;
-         }
-         if (c.godown) {
-           const currentLocQty = locationMap.get(c.godown) || 0;
-           locationMap.set(c.godown, currentLocQty - qtyDispatched);
+
+         if (disp.godown) {
+           const currentLocQty = locationMap.get(disp.godown) || 0;
+           locationMap.set(disp.godown, currentLocQty - qtyDispatched);
          }
       });
 
-      const totalDispatched = commodityConsignments.reduce((sum, disp) => sum + convertToBase(Number(disp.quantity) || 0, disp.unit), 0);
-
-      const currentStock = totalPurchased - totalDispatched - commoditySales.reduce((sum, s) => sum + convertToBase(Number(s.quantity) || 0, s.unit), 0);
-      const locations = Array.from(locationMap.entries()).map(([name, qty]) => ({ name, qty }));
+      const totalSalesStock = commoditySales.reduce((sum, s) => sum + convertToBase(Number(s.quantity) || 0, s.unit), 0);
+      const currentStockInKg = totalPurchased - totalSalesStock - totalDispatched;
+      const currentStock = convertFromBase(currentStockInKg, c.unit);
+      
+      const locations = Array.from(locationMap.entries()).map(([name, qty]) => ({ name, qty: convertFromBase(qty, c.unit) }));
       
       const avgPurchasePrice = totalGrossPurchased > 0 ? (totalSpent / totalGrossPurchased) : 0;
       const avgSellingPrice = totalSold > 0 ? (totalRevenue / totalSold) : 0;
@@ -85,7 +102,14 @@ export default function CommoditiesPage() {
         locations: locations
       };
     });
-  }, [commoditiesData, purchases, sales, consignments]);
+  }, [commoditiesData, purchases, sales, agentDispatches, agentRequirements]);
+
+  const handleDelete = async (id: string) => {
+    const confirmation = window.prompt("Type 'Delete this item' to confirm deletion:");
+    if (confirmation === "Delete this item") {
+      await deleteCommodity(id);
+    }
+  };
 
   const loading = false; // Sync from context
 
@@ -96,13 +120,26 @@ export default function CommoditiesPage() {
           <h1 className="text-3xl font-bold text-gray-900 tracking-tight">Commodities</h1>
           <p className="text-gray-500 mt-1">Manage all your agricultural products and track inventory units.</p>
         </div>
-        <button onClick={() => setIsModalOpen(true)} className="bg-[#16A34A] hover:bg-green-700 text-white text-[14px] px-4 py-2 rounded-[10px] font-medium transition-all shadow-sm flex items-center gap-2 whitespace-nowrap">
+        <button 
+          onClick={() => {
+            setEditingCommodity(null);
+            setIsModalOpen(true);
+          }} 
+          className="bg-[#16A34A] hover:bg-green-700 text-white text-[14px] px-4 py-2 rounded-[10px] font-medium transition-all shadow-sm flex items-center gap-2 whitespace-nowrap"
+        >
           <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
           Add Commodity
         </button>
       </div>
 
-      <AddCommodityModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} />
+      <AddCommodityModal 
+        isOpen={isModalOpen || !!editingCommodity} 
+        onClose={() => {
+          setIsModalOpen(false);
+          setEditingCommodity(null);
+        }} 
+        initialData={editingCommodity}
+      />
 
       <div className="border border-gray-200 rounded-lg overflow-hidden overflow-x-auto shadow-sm">
         <table className="w-full text-left border-collapse min-w-[800px]">
@@ -126,18 +163,8 @@ export default function CommoditiesPage() {
                 <td className="px-6 py-4">
                   <div className="flex flex-col">
                     <span className={`font-bold ${item.currentStock < 0 ? 'text-red-600' : 'text-gray-900'}`}>
-                      {item.currentStock.toLocaleString()}<span className="text-sm font-medium opacity-80 ml-1">kgs</span>
+                      {item.currentStock.toLocaleString(undefined, { maximumFractionDigits: 2 })}<span className="text-sm font-medium opacity-80 ml-1">{item.unit}</span>
                     </span>
-                    {item.locations && item.locations.length > 0 && (
-                      <div className="flex flex-col gap-1 mt-2">
-                        {item.locations.map((loc: any) => (
-                          <div key={loc.name} className="flex items-center gap-2 text-xs text-gray-500">
-                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
-                            {loc.name}: {loc.qty.toLocaleString()}
-                          </div>
-                        ))}
-                      </div>
-                    )}
                   </div>
                 </td>
                 <td className="px-6 py-4">
@@ -153,8 +180,18 @@ export default function CommoditiesPage() {
                   </div>
                 </td>
                 <td className="px-6 py-4 text-right">
-                  <button className="text-gray-400 hover:text-green-600 text-sm font-semibold mr-4 transition-colors">Edit</button>
-                  <button className="text-gray-400 hover:text-red-500 text-sm font-semibold transition-colors">Delete</button>
+                  <button 
+                    onClick={() => setEditingCommodity({ id: item.id, name: item.name, unit: item.unit })}
+                    className="text-gray-400 hover:text-green-600 text-sm font-semibold mr-4 transition-colors"
+                  >
+                    Edit
+                  </button>
+                  <button 
+                    onClick={() => handleDelete(item.id)}
+                    className="text-gray-400 hover:text-red-500 text-sm font-semibold transition-colors"
+                  >
+                    Delete
+                  </button>
                 </td>
               </tr>
             ))}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Modal from "../Modal";
 import { supabase } from "@/utils/supabase/client";
 import { useStore } from "@/store/StoreContext";
@@ -8,11 +8,23 @@ import { useStore } from "@/store/StoreContext";
 interface AddCommodityModalProps {
   isOpen: boolean;
   onClose: () => void;
+  initialData?: { id: string; name: string; unit: string } | null;
 }
 
-export default function AddCommodityModal({ isOpen, onClose }: AddCommodityModalProps) {
-  const { addCommodity } = useStore();
-  const [newCommodity, setNewCommodity] = useState({ name: "", standardUnit: "" });
+export default function AddCommodityModal({ isOpen, onClose, initialData }: AddCommodityModalProps) {
+  const { addCommodity, updateCommodity } = useStore();
+  const [newCommodity, setNewCommodity] = useState({ 
+    name: initialData?.name || "", 
+    standardUnit: initialData?.unit || "" 
+  });
+
+  useEffect(() => {
+    if (initialData) {
+      setNewCommodity({ name: initialData.name, standardUnit: initialData.unit });
+    } else {
+      setNewCommodity({ name: "", standardUnit: "" });
+    }
+  }, [initialData, isOpen]);
 
   const handleSave = async () => {
     if (!newCommodity.name) {
@@ -20,19 +32,31 @@ export default function AddCommodityModal({ isOpen, onClose }: AddCommodityModal
       return;
     }
     
-    const { data, error } = await supabase.from("commodities").insert([{
-      name: newCommodity.name,
-      unit: newCommodity.standardUnit || "Units"
-    }]).select().single();
+    if (initialData?.id) {
+      // Edit Flow
+      await updateCommodity({
+        id: initialData.id,
+        name: newCommodity.name,
+        unit: newCommodity.standardUnit || "Units"
+      });
+      alert("Commodity updated successfully!");
+    } else {
+      // Create Flow
+      const { data, error } = await supabase.from("commodities").insert([{
+        name: newCommodity.name,
+        unit: newCommodity.standardUnit || "Units"
+      }]).select().single();
 
-    if (error) {
-      console.error(error);
-      alert("Failed to add commodity: " + error.message);
-      return;
-    }
-    
-    if (data) {
-      addCommodity({ id: data.id, name: data.name, unit: data.unit });
+      if (error) {
+        console.error(error);
+        alert("Failed to add commodity: " + error.message);
+        return;
+      }
+      
+      if (data) {
+        addCommodity({ id: data.id, name: data.name, unit: data.unit });
+      }
+      alert("Commodity added successfully!");
     }
     
     setNewCommodity({ name: "", standardUnit: "" });
@@ -40,7 +64,7 @@ export default function AddCommodityModal({ isOpen, onClose }: AddCommodityModal
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Add New Commodity" maxWidth="max-w-md">
+    <Modal isOpen={isOpen} onClose={onClose} title={initialData ? "Edit Commodity" : "Add New Commodity"} maxWidth="max-w-md">
       <div className="space-y-6 bg-slate-50/50 p-6 -m-6 rounded-b-2xl">
         <div className="space-y-5 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
           <div>
@@ -61,9 +85,9 @@ export default function AddCommodityModal({ isOpen, onClose }: AddCommodityModal
               className="w-full bg-slate-50 border border-slate-200 focus:bg-white rounded-lg px-4 py-3 outline-none focus:ring-2 transition-all shadow-sm focus:ring-green-500 focus:border-green-500 text-slate-900"
             >
               <option value="">-- Select Unit --</option>
-              <option value="Kgs">Kgs</option>
-              <option value="Quintals">Quintals</option>
-              <option value="Tons">Tons</option>
+              <option value="Kg">Kg</option>
+              <option value="Qtl">Qtl</option>
+              <option value="Tonn">Tonn</option>
             </select>
           </div>
         </div>
@@ -75,7 +99,7 @@ export default function AddCommodityModal({ isOpen, onClose }: AddCommodityModal
             onClick={handleSave}
             className="px-6 py-2.5 text-sm font-bold text-white bg-green-600 hover:bg-green-700 rounded-xl shadow-md hover:shadow-lg transition-all transform hover:-translate-y-0.5"
           >
-            Save Commodity
+            {initialData ? "Save Changes" : "Save Commodity"}
           </button>
         </div>
       </div>

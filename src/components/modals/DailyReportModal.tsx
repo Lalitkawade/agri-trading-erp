@@ -8,23 +8,22 @@ type DailyReportModalProps = {
 };
 
 export default function DailyReportModal({ isOpen, onClose, dateStr }: DailyReportModalProps) {
-  const { purchases, sales, consignments, farmers, customers, agents } = useStore();
+  const { purchases, sales, agentDispatches, farmers, agents } = useStore();
 
   if (!isOpen) return null;
 
   // Filter data for the specific date
   const dailyPurchases = (purchases || []).filter(p => p.date === dateStr);
   const dailySales = (sales || []).filter(s => s.date === dateStr);
-  const dailyConsignments = (consignments || []).filter(c => c.date === dateStr);
+  const dailyDispatches = (agentDispatches || []).filter(d => d.dispatch_date === dateStr);
 
   const farmerMap = new Map((farmers || []).map(f => [f.id, f.name]));
-  const customerMap = new Map((customers || []).map(c => [c.id, c.name]));
   const agentMap = new Map((agents || []).map(a => [a.id, a.name]));
 
   // Calculate totals
   const totalPurchaseAmount = dailyPurchases.reduce((sum, p) => sum + (Number(p.total_amount) || 0), 0);
   const totalSaleAmount = dailySales.reduce((sum, s) => sum + (Number(s.total_amount) || 0), 0);
-  const totalConsignmentGross = dailyConsignments.reduce((sum, c) => sum + (Number(c.gross_sale) || 0), 0);
+  const totalDispatchGross = dailyDispatches.reduce((sum, d) => sum + (Number(d.net_realization) || 0), 0);
   
   return (
     <div className="fixed inset-0 bg-slate-800/95 z-[60] overflow-y-auto print:bg-white">
@@ -110,7 +109,7 @@ export default function DailyReportModal({ isOpen, onClose, dateStr }: DailyRepo
                     {dailySales.map(s => (
                       <tr key={s.id} className="border-b border-gray-100">
                         <td className="py-2">{s.invoice_no}</td>
-                        <td className="py-2">{customerMap.get(s.customer_id) || "Unknown"}</td>
+                        <td className="py-2">Unknown</td>
                         <td className="py-2">{s.commodity}</td>
                         <td className="py-2 text-right">{s.quantity} {s.unit}</td>
                         <td className="py-2 text-right">{(Number(s.total_amount) || 0).toLocaleString()}</td>
@@ -129,34 +128,34 @@ export default function DailyReportModal({ isOpen, onClose, dateStr }: DailyRepo
               )}
             </div>
 
-            {/* Consignments */}
+            {/* Dispatches */}
             <div className="mb-8">
-              <h2 className="text-lg font-bold bg-gray-100 p-2 border-l-4 border-purple-600 mb-4">Dispatches / Consignments</h2>
-              {dailyConsignments.length > 0 ? (
+              <h2 className="text-lg font-bold bg-gray-100 p-2 border-l-4 border-purple-600 mb-4">Dispatches</h2>
+              {dailyDispatches.length > 0 ? (
                 <table className="w-full text-left border-collapse text-sm">
                   <thead>
                     <tr className="border-b border-gray-300">
-                      <th className="py-2 font-bold">Dispatch No</th>
-                      <th className="py-2 font-bold">Agent</th>
-                      <th className="py-2 font-bold">Commodity</th>
+                      <th className="py-2 font-bold">Dispatch ID</th>
+                      <th className="py-2 font-bold">Agent Req</th>
+                      <th className="py-2 font-bold">Vehicle</th>
                       <th className="py-2 font-bold text-right">Quantity</th>
                       <th className="py-2 font-bold text-center">Status</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {dailyConsignments.map(c => (
-                      <tr key={c.id} className="border-b border-gray-100">
-                        <td className="py-2">{c.dispatch_no}</td>
-                        <td className="py-2">{agentMap.get(c.agent_id) || "Unknown"}</td>
-                        <td className="py-2">{c.commodity}</td>
-                        <td className="py-2 text-right">{c.quantity} {c.unit}</td>
-                        <td className="py-2 text-center">{c.status}</td>
+                    {dailyDispatches.map(d => (
+                      <tr key={d.id} className="border-b border-gray-100">
+                        <td className="py-2">{d.id.substring(0,8)}</td>
+                        <td className="py-2">{d.agent_requirement_id.substring(0,8)}</td>
+                        <td className="py-2">{d.vehicle_no || "N/A"}</td>
+                        <td className="py-2 text-right">{d.quantity} {d.unit}</td>
+                        <td className="py-2 text-center">{d.status}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               ) : (
-                <p className="text-gray-500 italic text-sm">No consignments found for this date.</p>
+                <p className="text-gray-500 italic text-sm">No dispatches found for this date.</p>
               )}
             </div>
 

@@ -39,10 +39,10 @@ export default function LoginPage() {
       <div className="relative z-10 w-full max-w-md bg-white/90 backdrop-blur-xl rounded-3xl shadow-2xl p-6 sm:p-8 md:p-10 border border-white/50">
         <div className="text-center mb-8 flex flex-col items-center">
           <div className="bg-white w-20 h-20 sm:w-24 sm:h-24 rounded-2xl flex justify-center items-center mb-4 sm:mb-6 shadow-md border border-slate-100 overflow-hidden">
-            <img 
-              src="/Images/pwa-icon.png" 
-              alt="Durvalakashi Trading Company Logo" 
-              className="h-full w-full object-contain" 
+            <img
+              src="/Images/pwa-icon.png"
+              alt="Durvalakashmi Trading Company Logo"
+              className="h-full w-full object-contain"
             />
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-800 tracking-tight">Durvalakashmi ERP</h1>

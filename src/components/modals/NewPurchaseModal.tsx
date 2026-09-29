@@ -1,9 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useStore } from "@/store/StoreContext";
 import Modal from "../Modal";
+import CustomDropdown from "../CustomDropdown";
 import { supabase } from "@/utils/supabase/client";
+
+const normalizeWeight = (weight: number, fromUnit: string, toUnit: string) => {
+  if (fromUnit === toUnit) return weight;
+  let weightInKg = weight;
+  if (fromUnit === 'Qtl') weightInKg = weight * 100;
+  if (fromUnit === 'Tonn') weightInKg = weight * 1000;
+
+  if (toUnit === 'Qtl') return weightInKg / 100;
+  if (toUnit === 'Tonn') return weightInKg / 1000;
+  return weightInKg;
+};
 
 interface NewPurchaseModalProps {
   isOpen: boolean;
@@ -11,13 +23,13 @@ interface NewPurchaseModalProps {
 }
 
 export default function NewPurchaseModal({ isOpen, onClose }: NewPurchaseModalProps) {
-  const { farmers, addFarmer, commodities, warehouses, addTransaction, updateFarmerBalance, addPurchase } = useStore();
+  const { farmers, addFarmer, commodities, addTransaction, updateFarmerBalance, updateAgentBalance, addPurchase, agentRequirements, agents, purchases } = useStore();
   const [grossWeight, setGrossWeight] = useState<number | "">("");
-  const [wastePercent, setWastePercent] = useState<number | "">(0);
   const [unitPrice, setUnitPrice] = useState<number | "">("");
   const [unit, setUnit] = useState("Qtl");
-  const [godown, setGodown] = useState<string>("");
+
   const [commodity, setCommodity] = useState<string>("");
+  const [agentRequirementId, setAgentRequirementId] = useState<string>("");
   const [showBill, setShowBill] = useState(false);
   const [showAddFarmerModal, setShowAddFarmerModal] = useState(false);
 
@@ -30,17 +42,17 @@ export default function NewPurchaseModal({ isOpen, onClose }: NewPurchaseModalPr
   const resetForm = () => {
     setSelectedFarmerId("");
     setGrossWeight("");
-    setWastePercent(0);
     setUnitPrice("");
     setUnit("Qtl");
-    setGodown("");
+
     setCommodity("");
+    setAgentRequirementId("");
     setAmountPaid("");
   };
 
   // Calculations
   const gWeight = Number(grossWeight) || 0;
-  const wPercent = Number(wastePercent) || 0;
+  const wPercent = 0;
   const uPrice = Number(unitPrice) || 0;
 
   const expectedWasteWeight = gWeight * (wPercent / 100);
@@ -58,27 +70,30 @@ export default function NewPurchaseModal({ isOpen, onClose }: NewPurchaseModalPr
 
   // Nested handlers
   const handleConfirmPurchase = async (shouldPrint: boolean = false) => {
-    if (!selectedFarmerId || !grossWeight || !unitPrice || !commodity) {
-      alert("Please fill out Farmer, Commodity, Gross Weight, and Unit Price.");
+    if (!selectedFarmerId || grossWeight === "" || Number(grossWeight) <= 0 || unitPrice === "" || Number(unitPrice) <= 0 || !commodity || !agentRequirementId) {
+      alert("Please fill out Farmer, Commodity, Agent Requirement, Gross Weight (>0), and Unit Price (>0).");
       return;
     }
     if (selectedFarmer) {
       const actualAmountPaid = Number(amountPaid) || 0;
       const finalNet = netPayable - actualAmountPaid;
-
+      
       const purchaseRecord = {
         receipt_no: `PUR-${Math.floor(1000 + Math.random() * 9000)}`,
         date: new Date().toISOString().split('T')[0],
         farmer_id: selectedFarmer.id,
+        agent_requirement_id: agentRequirementId,
         commodity: commodity,
-        godown: godown,
+
         gross_weight: gWeight,
         unit: unit,
         waste_percent: wPercent,
         expected_waste: expectedWasteWeight,
         unit_price: uPrice,
         total_amount: totalAmount,
-        net_payable: finalNet
+        net_payable: finalNet,
+        hamali: hamaliDeduction,
+        tolai: commissionDeduction
       };
 
       const { data: insertedPurchase, error: purchaseError } = await supabase.from('purchases').insert([purchaseRecord]).select().single();
@@ -95,13 +110,13 @@ export default function NewPurchaseModal({ isOpen, onClose }: NewPurchaseModalPr
         entity_id: selectedFarmer.id,
         reference_id: insertedPurchase.id,
         display_id: insertedPurchase.receipt_no,
-        amount: `₹ ${totalAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+        amount: `₹ ${amountAfterCharges.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
         date: new Date().toLocaleDateString("en-GB", { day: '2-digit', month: 'short', year: 'numeric' }),
         status: "Completed"
       });
 
       // Update farmer's ledger balance
-      updateFarmerBalance(selectedFarmer.id, totalAmount - actualAmountPaid);
+      updateFarmerBalance(selectedFarmer.id, amountAfterCharges - actualAmountPaid);
 
       if (actualAmountPaid > 0) {
         // Log payment in generic transactions/ledger
@@ -127,213 +142,251 @@ export default function NewPurchaseModal({ isOpen, onClose }: NewPurchaseModalPr
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="New Purchase Entry" maxWidth="max-w-6xl">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 bg-slate-50/50 -m-6 p-6">
-
-        {/* Left Col: Entry Form */}
-        <div className="lg:col-span-8 space-y-5">
-
-          {/* Section 1: Farmer & Godown */}
-          <div className="bg-white border border-slate-200 shadow-sm rounded-xl p-5">
+    <Modal isOpen={isOpen} onClose={onClose} title="New Purchase Entry" maxWidth="max-w-4xl">
+      <div className="p-6 bg-white space-y-6 -m-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Section 1: Farmer & Location */}
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-5">
             <div className="flex justify-between items-center mb-4">
-              <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-blue-500"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+              <h2 className="text-sm font-bold text-slate-800 flex items-center gap-2">
                 Farmer & Location
               </h2>
               <button
                 type="button"
                 onClick={() => setShowAddFarmerModal(true)}
-                className="text-blue-600 hover:text-blue-700 text-xs font-bold flex items-center gap-1 bg-blue-50 hover:bg-blue-100 px-2.5 py-1.5 rounded-md transition-colors"
+                className="text-blue-600 hover:text-blue-700 text-xs font-bold flex items-center gap-1 bg-white border border-blue-200 px-2.5 py-1.5 rounded-md transition-colors"
               >
-                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-                Quick Add
+                + Quick Add
               </button>
             </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1 uppercase tracking-wider">Select Farmer</label>
-                <select
-                  value={selectedFarmerId}
-                  onChange={(e) => setSelectedFarmerId(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 text-slate-900 focus:bg-white rounded-lg px-3 py-2 text-sm focus:ring-2 transition-all shadow-sm focus:ring-blue-500 outline-none"
-                >
-                  <option value="">-- Choose a Farmer --</option>
-                  {farmers.map(f => (
-                    <option key={f.id} value={f.id}>{f.name} ({f.village})</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1 uppercase tracking-wider">Destination Godown</label>
-                <div className="flex flex-wrap gap-2">
-                  {warehouses.length > 0 ? warehouses.map((wh) => (
-                    <label key={wh.id} className={`cursor-pointer border rounded-lg px-3 py-1.5 flex items-center gap-2 transition-colors text-sm ${godown === wh.name ? 'bg-blue-50 border-blue-500 text-blue-900 font-semibold' : 'border-slate-200 text-slate-700 hover:bg-slate-50'}`}>
-                      <input type="radio" name="godown" value={wh.name} checked={godown === wh.name} onChange={() => setGodown(wh.name)} className="w-3.5 h-3.5 text-blue-600 focus:ring-blue-500" />
-                      <span>{wh.name}</span>
-                    </label>
-                  )) : (
-                    <p className="text-xs text-slate-500 italic py-1">No warehouses found.</p>
-                  )}
-                </div>
-              </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Select Farmer</label>
+              <CustomDropdown
+                value={selectedFarmerId}
+                onChange={setSelectedFarmerId}
+                placeholder="-- Choose a Farmer --"
+                options={[
+                  { value: "", label: "-- Choose a Farmer --" },
+                  ...farmers.map(f => ({ value: f.id, label: `${f.name} (${f.village})` }))
+                ]}
+              />
             </div>
           </div>
 
-          {/* Section 2: Commodity & Weights */}
-          <div className="bg-white border border-slate-200 shadow-sm rounded-xl p-5">
-            <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider mb-4 flex items-center gap-2">
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-500"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
-              Item Details & Weight
+          {/* Section 2: Commodity & Agent Link */}
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-5">
+            <h2 className="text-sm font-bold text-slate-800 mb-4 flex items-center gap-2">
+              Item & Requirement
             </h2>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="sm:col-span-1 lg:col-span-1">
-                <label className="block text-xs font-semibold text-slate-600 mb-1 uppercase tracking-wider">Commodity</label>
-                <select
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Commodity</label>
+                <CustomDropdown
                   value={commodity}
-                  onChange={(e) => setCommodity(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 text-slate-900 focus:bg-white rounded-lg px-3 py-2 text-sm focus:ring-2 transition-all shadow-sm focus:ring-emerald-500 outline-none"
-                >
-                  <option value="">-- Select --</option>
-                  {commodities.map(c => (
-                    <option key={c.id} value={c.name}>{c.name}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="sm:col-span-1 lg:col-span-1">
-                <label className="block text-xs font-semibold text-slate-600 mb-1 uppercase tracking-wider">Gross Weight</label>
-                <div className="flex shadow-sm rounded-lg">
-                  <input
-                    type="number"
-                    value={grossWeight}
-                    onChange={(e) => setGrossWeight(e.target.value === "" ? "" : Number(e.target.value))}
-                    placeholder="0"
-                    className="w-full bg-emerald-50/30 border border-slate-200 border-r-0 text-slate-900 focus:bg-white rounded-l-lg px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-emerald-500 outline-none"
-                  />
-                  <select
-                    value={unit}
-                    onChange={(e) => setUnit(e.target.value)}
-                    className="border border-slate-200 rounded-r-lg px-2 bg-slate-50 text-slate-700 text-xs font-semibold outline-none focus:ring-2 focus:ring-emerald-500"
-                  >
-                    <option value="Kg">Kg</option>
-                    <option value="Qtl">Quintal</option>
-                    <option value="Tonn">Tonn</option>
-                  </select>
-                </div>
-              </div>
-              <div className="sm:col-span-1 lg:col-span-1">
-                <label className="block text-xs font-semibold text-slate-600 mb-1 uppercase tracking-wider">Waste (%)</label>
-                <input
-                  type="number"
-                  value={wastePercent}
-                  onChange={(e) => setWastePercent(e.target.value === "" ? "" : Number(e.target.value))}
-                  placeholder="0"
-                  className="w-full bg-rose-50/30 border border-slate-200 text-slate-900 focus:bg-white rounded-lg px-3 py-2 text-sm font-bold focus:ring-2 shadow-sm focus:ring-rose-500 outline-none"
+                  onChange={setCommodity}
+                  placeholder="-- Select --"
+                  options={[
+                    { value: "", label: "-- Select --" },
+                    ...commodities.map(c => ({ value: c.name, label: c.name }))
+                  ]}
                 />
               </div>
-              <div className="sm:col-span-1 lg:col-span-1">
-                <label className="block text-xs font-semibold text-slate-600 mb-1 uppercase tracking-wider">Exp. Waste</label>
-                <div className="w-full border border-orange-200 bg-orange-50 rounded-lg px-3 py-2 text-sm text-orange-800 font-bold flex justify-between shadow-sm">
-                  <span>{(expectedWasteWeight * (unit === 'Qtl' || unit === 'Quintal' ? 100 : unit === 'Tonn' ? 1000 : 1)).toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
-                  <span className="text-xs font-bold opacity-80">Kg</span>
-                </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1">
+                  Link to Requirement <span className="text-red-500">*</span>
+                </label>
+                <CustomDropdown
+                  value={agentRequirementId}
+                  onChange={(val) => {
+                    setAgentRequirementId(val);
+                    const req = agentRequirements.find((r: any) => r.id === val);
+                    if (req) setCommodity(req.commodity);
+                  }}
+                  placeholder="-- No Requirement --"
+                  options={[
+                    { value: "", label: "-- No Requirement --" },
+                    ...agentRequirements.filter((req: any) => req.status !== 'Completed').map((req: any) => {
+                      const agent = agents.find((a: any) => a.id === req.agent_id);
+                      const reqUnit = req.unit || 'Qtl';
+                      const allPurchases = purchases || [];
+                      const procuredQty = allPurchases.filter((p: any) => p.agent_requirement_id === req.id).reduce((sum: number, p: any) => sum + normalizeWeight(p.gross_weight, p.unit || 'Qtl', reqUnit), 0);
+                      const remaining = Math.max(0, req.required_quantity - procuredQty);
+                      return {
+                        value: req.id,
+                        label: `${agent?.name} • ${req.commodity} • Need: ${remaining.toFixed(2)} ${reqUnit} (Ordered: ${req.required_quantity} ${reqUnit})`
+                      };
+                    })
+                  ]}
+                />
               </div>
             </div>
+            {agentRequirementId && (() => {
+              const req = agentRequirements.find((r: any) => r.id === agentRequirementId);
+              if (!req) return null;
+              const reqUnit = req.unit || 'Qtl';
+              const allPurchases = purchases || [];
+              const procuredQty = allPurchases.filter((p: any) => p.agent_requirement_id === agentRequirementId).reduce((sum: number, p: any) => sum + normalizeWeight(p.gross_weight, p.unit || 'Qtl', reqUnit), 0);
+              const remaining = Math.max(0, req.required_quantity - procuredQty);
+              const willProcure = normalizeWeight(Number(grossWeight) || 0, unit, reqUnit);
+              const newRemaining = Math.max(0, remaining - willProcure);
+              return (
+                <div className="mt-4 bg-white border border-slate-200 rounded-lg p-3 flex flex-col gap-1.5 shadow-sm">
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="text-slate-600 font-medium">Order Target: {req.required_quantity} {reqUnit}</span>
+                    <span className="text-blue-600 font-bold">Pending: {remaining.toFixed(2)} {reqUnit}</span>
+                  </div>
+                  <div className="w-full bg-slate-100 rounded-full h-2 mt-1 overflow-hidden flex">
+                    <div className="bg-blue-600 h-2" style={{ width: `${Math.min(100, (procuredQty / req.required_quantity) * 100)}%` }}></div>
+                    <div className="bg-blue-300 h-2 opacity-50" style={{ width: `${Math.min(100, (willProcure / req.required_quantity) * 100)}%` }}></div>
+                  </div>
+                  {willProcure > 0 && (
+                    <div className="flex justify-end text-[10px] text-slate-500 mt-0.5">
+                      After this purchase: {newRemaining.toFixed(2)} {reqUnit} remaining
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         </div>
 
-        {/* Right Col: Summary & Actions */}
-        <div className="lg:col-span-4 space-y-5">
-          <div className="bg-white border border-slate-200 shadow-sm rounded-xl p-5 sticky top-6">
-            <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wider mb-5 flex items-center gap-2">
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-amber-500"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-              Purchase Summary
-            </h3>
-
-            <div className="space-y-4 mb-5">
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1 uppercase tracking-wider">Unit Price (₹ / {unit})</label>
+        {/* Section 3: Weights & Pricing */}
+        <div className="bg-slate-50 border border-slate-200 rounded-xl p-5">
+          <h2 className="text-sm font-bold text-slate-800 mb-4 flex items-center gap-2">
+            Purchase Details & Charges
+          </h2>
+          <div className="grid grid-cols-2 gap-4 mb-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1">
+                Gross Weight <span className="text-red-500">*</span>
+              </label>
+              <div className="flex shadow-sm rounded-lg border border-slate-200 bg-white">
                 <input
                   type="number"
-                  value={unitPrice}
-                  onChange={(e) => setUnitPrice(e.target.value === "" ? "" : Number(e.target.value))}
-                  placeholder="0.00"
-                  className="w-full bg-slate-50 border border-slate-200 text-slate-900 focus:bg-white rounded-lg px-3 py-2 text-sm font-bold focus:ring-2 shadow-sm focus:ring-blue-500 outline-none"
+                  value={grossWeight}
+                  onChange={(e) => setGrossWeight(e.target.value === "" ? "" : Number(e.target.value))}
+                  placeholder="0"
+                  className="w-full bg-transparent text-slate-900 rounded-l-lg px-3 py-2 text-sm outline-none"
                 />
-              </div>
-
-              <div className="flex justify-between items-end border-b border-dashed border-slate-200 pb-4">
-                <span className="font-bold text-slate-700 text-sm uppercase tracking-wider">Gross Total</span>
-                <span className="font-black text-slate-900 text-xl leading-none">
-                  ₹ {totalAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-              </div>
-
-              {(hamaliDeduction > 0 || commissionDeduction > 0) && (
-                <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 flex flex-col gap-2">
-                  <div className="flex justify-between items-center">
-                    <span className="text-xs font-bold text-slate-600 uppercase tracking-wider">Hamali :</span>
-                    <span className="text-sm font-bold text-rose-600">- ₹ {hamaliDeduction.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-xs font-bold text-slate-600 uppercase tracking-wider">Tolai : </span>
-                    <span className="text-sm font-bold text-rose-600">- ₹ {commissionDeduction.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                  </div>
+                <div className="w-24 border-l border-slate-200 shrink-0">
+                  <CustomDropdown
+                    value={unit}
+                    onChange={setUnit}
+                    className="border-none rounded-none rounded-r-lg [&>div]:border-none [&>div]:bg-slate-50 [&>div]:font-semibold"
+                    options={[
+                      { value: "Kg", label: "Kg" },
+                      { value: "Qtl", label: "Qtl" },
+                      { value: "Tonn", label: "Tonn" }
+                    ]}
+                  />
                 </div>
-              )}
-
-              {advanceDeduction > 0 && (
-                <div className="bg-orange-50/50 p-3 rounded-lg border border-orange-100 flex justify-between items-center">
-                  <div>
-                    <p className="text-[10px] font-bold text-orange-800 uppercase tracking-wider">Advance Deducted</p>
-                    <p className="text-[9px] text-orange-600 mt-0.5">Bal: -₹{advanceDeduction.toLocaleString()}</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-sm font-bold text-rose-600">- ₹ {appliedDeduction.toLocaleString()}</p>
-                  </div>
-                </div>
-              )}
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1 uppercase tracking-wider text-green-700">Amount Paid Now (₹)</label>
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Unit Price (₹ / {unit})</label>
+              <input
+                type="number"
+                value={unitPrice}
+                onChange={(e) => setUnitPrice(e.target.value === "" ? "" : Number(e.target.value))}
+                placeholder="0.00"
+                className="w-full bg-white text-slate-900 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-1 focus:ring-blue-500 outline-none"
+              />
+            </div>
+          </div>
+          <div className="mt-4 pt-4 border-t border-slate-200">
+            <label className="block text-xs font-semibold text-slate-700 mb-2">Payment Options</label>
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="button"
+                onClick={() => setAmountPaid(netPayable)}
+                className={`px-4 py-2 rounded-lg text-sm font-semibold border transition-colors ${Number(amountPaid) === netPayable && netPayable > 0 ? 'bg-emerald-50 border-emerald-500 text-emerald-700' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`}
+              >
+                Pay Complete Amount
+              </button>
+              <button
+                type="button"
+                onClick={() => setAmountPaid(0)}
+                className={`px-4 py-2 rounded-lg text-sm font-semibold border transition-colors ${amountPaid === 0 || amountPaid === "" ? 'bg-amber-50 border-amber-500 text-amber-700' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`}
+              >
+                Keep Pending
+              </button>
+              <div className="relative flex items-center">
+                <span className="absolute left-3 text-slate-500 font-medium text-sm">₹</span>
                 <input
                   type="number"
                   value={amountPaid}
                   onChange={(e) => setAmountPaid(e.target.value === "" ? "" : Number(e.target.value))}
-                  placeholder="0.00"
-                  className="w-full bg-green-50/50 border border-green-200 text-green-900 focus:bg-white rounded-lg px-3 py-2 text-sm font-bold focus:ring-2 shadow-sm focus:ring-green-500 outline-none"
+                  placeholder="Custom Amount"
+                  className={`pl-8 pr-3 py-2 w-40 rounded-lg text-sm font-semibold border outline-none transition-colors ${
+                    amountPaid !== "" && amountPaid !== 0 && Number(amountPaid) !== netPayable 
+                      ? 'bg-blue-50 border-blue-500 text-blue-700' 
+                      : 'bg-white border-slate-200 text-slate-700 focus:border-blue-500'
+                  }`}
                 />
               </div>
-            </div>
-
-            <div className="flex justify-between items-center mb-6 bg-slate-900 p-4 rounded-lg shadow-inner">
-              <span className="font-bold text-slate-300 text-xs uppercase tracking-wider">Net Payable</span>
-              <span className="font-black text-white text-xl leading-none">
-                ₹ {(netPayable - (Number(amountPaid) || 0)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </span>
-            </div>
-
-            <div className="flex flex-col gap-3">
-              <button
-                type="button"
-                onClick={() => handleConfirmPurchase(true)}
-                className="w-full bg-blue-600 hover:bg-blue-700 text-white py-3 rounded-lg font-bold shadow-md hover:shadow-lg transition-all transform hover:-translate-y-0.5 flex items-center justify-center gap-2"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
-                Save & Print Bill
-              </button>
-              <button
-                type="button"
-                onClick={onClose}
-                className="w-full bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900 py-3 rounded-lg font-bold transition-all shadow-sm"
-              >
-                Cancel
-              </button>
             </div>
           </div>
         </div>
 
+        {/* Section 4: Totals & Submission */}
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center bg-slate-900 rounded-xl p-4 text-white gap-4">
+          <div className="flex flex-col sm:flex-row gap-3 sm:gap-6 w-full md:w-auto">
+            <div>
+              <span className="block text-[10px] font-bold text-slate-400 mb-0.5">Gross Total</span>
+              <span className="text-lg font-black">
+                ₹ {totalAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+            </div>
+            {(hamaliDeduction > 0 || commissionDeduction > 0 || appliedDeduction > 0) && (
+              <div className="border-t sm:border-t-0 sm:border-l border-slate-700 pt-2 sm:pt-0 sm:pl-6">
+                <span className="block text-[10px] font-bold text-slate-400 mb-0.5">Deductions</span>
+                <div className="flex flex-col gap-0.5">
+                  {(hamaliDeduction > 0 || commissionDeduction > 0) && (
+                    <span className="text-xs font-semibold text-rose-400">
+                      Fees: - ₹ {(hamaliDeduction + commissionDeduction).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  )}
+                  {appliedDeduction > 0 && (
+                    <span className="text-xs font-semibold text-orange-400">
+                      Advance: - ₹ {appliedDeduction.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+            <div className="border-t sm:border-t-0 sm:border-l border-slate-700 pt-2 sm:pt-0 sm:pl-6">
+              <span className="block text-[10px] font-bold text-slate-400 mb-0.5">Total Payable</span>
+              <span className="text-xl font-black text-emerald-400">
+                ₹ {netPayable.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+            </div>
+            {Number(amountPaid) > 0 && (
+              <div className="border-t sm:border-t-0 sm:border-l border-slate-700 pt-2 sm:pt-0 sm:pl-6">
+                <span className="block text-[10px] font-bold text-slate-400 mb-0.5">Remaining Balance</span>
+                <span className="text-xl font-black text-amber-400">
+                  ₹ {(netPayable - (Number(amountPaid) || 0)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </div>
+            )}
+          </div>
+          
+          <div className="flex gap-2 w-full md:w-auto mt-2 md:mt-0">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-sm font-bold transition-colors w-full md:w-auto"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => handleConfirmPurchase(true)}
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-bold shadow-md transition-colors w-full md:w-auto flex items-center justify-center gap-1.5"
+            >
+              Save & Print
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* Farmer Bill Preview Modal */}

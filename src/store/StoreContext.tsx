@@ -19,20 +19,10 @@ export interface Agent {
   balance: number;
 }
 
-export interface Customer {
-  id: string;
-  name: string;
-  phone: string;
-  balance: number;
-  address?: string;
-  state?: string;
-  state_code?: string;
-  gstin?: string;
-}
 
 export interface Transaction {
   id: string;
-  type: "Purchase" | "Sale" | "Consignment" | "Advance" | "Payment" | "Settlement" | "Expense";
+  type: "Purchase" | "Sale" | "Advance" | "Payment" | "Settlement" | "Expense";
   entity: string;
   entity_id?: string;
   reference_id?: string;
@@ -40,6 +30,7 @@ export interface Transaction {
   amount: string;
   date: string;
   status: "Completed" | "Pending";
+  description?: string;
 }
 
 export interface Expense {
@@ -56,41 +47,40 @@ export interface Commodity {
   unit: string;
 }
 
-export interface Warehouse {
-  id: string;
-  name: string;
-  location: string;
-  manager: string;
-  capacity: string;
-}
+
 
 interface StoreState {
   farmers: Farmer[];
   addFarmer: (farmer: Omit<Farmer, "id">) => Promise<void>;
   updateFarmer: (farmer: Farmer) => Promise<void>;
   updateFarmerBalance: (id: string, amountToAdd: number) => Promise<void>;
+  recordFarmerPayment: (farmerId: string, amount: number, type: "Advance" | "Payment" | "Settlement", mode: string, referenceNo?: string, notes?: string, date?: string) => Promise<void>;
   agents: Agent[];
-  addAgent: (agent: Omit<Agent, "id">) => Promise<void>;
+  addAgent: (agent: Omit<Agent, "id">) => Promise<Agent | undefined>;
   updateAgent: (agent: Agent) => Promise<void>;
-  customers: Customer[];
-  addCustomer: (customer: Omit<Customer, "id">) => Promise<void>;
-  updateCustomer: (customer: Customer) => Promise<void>;
-  updateCustomerBalance: (id: string, amountToAdd: number) => Promise<void>;
+  updateAgentBalance: (id: string, amountToAdd: number) => Promise<void>;
+  recordAgentPayment: (agentId: string, amount: number, type: "Advance" | "Payment", mode: string, referenceNo?: string, notes?: string, date?: string) => Promise<void>;
   transactions: Transaction[];
   addTransaction: (tx: Omit<Transaction, "id"> & { display_id?: string }) => Promise<void>;
   expenses: Expense[];
   addExpense: (expense: Omit<Expense, "id">) => Promise<void>;
+  deleteExpense: (id: string) => Promise<void>;
   commodities: Commodity[];
   addCommodity: (commodity: Commodity) => void;
-  warehouses: Warehouse[];
-  addWarehouse: (warehouse: Warehouse) => void;
+  updateCommodity: (commodity: Commodity) => Promise<void>;
+  deleteCommodity: (id: string) => Promise<void>;
+
   purchases: any[];
   addPurchase: (purchase: any) => void;
   sales: any[];
   addSale: (sale: any) => void;
-  consignments: any[];
-  addConsignment: (consignment: any) => void;
-  settleConsignment: (id: string, grossSale: number, commissionPercent: number, netRealization: number, agentId: string) => Promise<void>;
+  agentRequirements: any[];
+  addAgentRequirement: (req: any) => Promise<void>;
+  updateAgentRequirement: (req: any) => Promise<void>;
+  
+  agentDispatches: any[];
+  addAgentDispatch: (dispatch: any) => Promise<void>;
+
   loading: boolean;
   isMobileMenuOpen: boolean;
   setIsMobileMenuOpen: (isOpen: boolean) => void;
@@ -101,14 +91,14 @@ const StoreContext = createContext<StoreState | undefined>(undefined);
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [farmers, setFarmers] = useState<Farmer[]>([]);
   const [agents, setAgents] = useState<Agent[]>([]);
-  const [customers, setCustomers] = useState<Customer[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [commodities, setCommodities] = useState<Commodity[]>([]);
-  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
+
   const [purchases, setPurchases] = useState<any[]>([]);
   const [sales, setSales] = useState<any[]>([]);
-  const [consignments, setConsignments] = useState<any[]>([]);
+  const [agentRequirements, setAgentRequirements] = useState<any[]>([]);
+  const [agentDispatches, setAgentDispatches] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
@@ -119,42 +109,34 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const [
           { data: farmersData },
           { data: agentsData },
-          { data: customersData },
           { data: ledgerData },
           { data: commoditiesData },
-          { data: warehousesData },
+
           { data: purchasesData },
           { data: salesData },
-          { data: consignmentsData }
+          { data: reqsData },
+          { data: dispatchesData }
         ] = await Promise.all([
           supabase.from("farmers").select("*").order("created_at", { ascending: false }),
           supabase.from("agents").select("*").order("created_at", { ascending: false }),
-          supabase.from("customers").select("*").order("created_at", { ascending: false }),
           supabase.from("ledger_entries").select("*").order("created_at", { ascending: false }),
           supabase.from("commodities").select("*").order("name", { ascending: true }),
-          supabase.from("warehouses").select("*").order("name", { ascending: true }),
+
           supabase.from("purchases").select("*").order("date", { ascending: false }),
           supabase.from("sales").select("*").order("date", { ascending: false }),
-          supabase.from("consignments").select("*").order("date", { ascending: false })
+          supabase.from("agent_requirements").select("*").order("date", { ascending: false }),
+          supabase.from("agent_dispatches").select("*").order("date", { ascending: false })
         ]);
 
         if (farmersData) setFarmers(farmersData);
         if (agentsData) setAgents(agentsData);
-        if (customersData) setCustomers(customersData);
         if (commoditiesData) setCommodities(commoditiesData);
-        if (warehousesData) {
-          setWarehouses(warehousesData.map((w: any) => ({
-            id: w.code,
-            name: w.name,
-            location: w.location,
-            manager: w.manager,
-            capacity: `${w.max_capacity} Qtl`
-          })));
-        }
+        if (reqsData) setAgentRequirements(reqsData);
+        if (dispatchesData) setAgentDispatches(dispatchesData);
+
         
         if (purchasesData) setPurchases(purchasesData);
         if (salesData) setSales(salesData);
-        if (consignmentsData) setConsignments(consignmentsData);
 
         if (ledgerData) {
           // Map ledger to transactions
@@ -167,9 +149,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             } else if (row.entity_type === 'agent' && agentsData) {
               const a = agentsData.find(a => a.id === row.entity_id);
               if (a) entityName = a.name;
-            } else if (row.entity_type === 'customer' && customersData) {
-              const c = customersData.find(c => c.id === row.entity_id);
-              if (c) entityName = c.name;
             } else if (row.type === 'Expense') {
               entityName = row.expense_category || 'Expense';
             }
@@ -182,10 +161,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             } else if (row.type === 'Sale' && salesData) {
               const s = salesData.find(s => s.id === row.reference_id || (s.date === row.date && Number(s.total_amount) === Number(row.amount)));
               if (s) displayId = s.invoice_no;
-            } else if (row.type === 'Consignment' && consignmentsData) {
-              // Consignment amount is 0 in ledger, so just match by date and agent if possible, or fallback
-              const c = consignmentsData.find(c => c.id === row.reference_id || (c.date === row.date && c.agent_id === row.entity_id));
-              if (c) displayId = c.dispatch_no;
             } else if (row.type === 'Expense') {
               if (row.description && row.description.includes('dispatch ')) {
                 displayId = row.description.split('dispatch ')[1];
@@ -193,11 +168,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                 displayId = `EXP-${row.id.substring(0, 5).toUpperCase()}`;
               }
             } else if (row.type === 'Settlement') {
-              if (row.description && row.description.includes('Consignment ')) {
-                displayId = row.description.split('Consignment ')[1];
-              } else {
-                displayId = `SET-${row.id.substring(0, 5).toUpperCase()}`;
-              }
+              displayId = `SET-${row.id.substring(0, 5).toUpperCase()}`;
             } else if (row.type === 'Advance' || row.type === 'Payment') {
               displayId = `PAY-${row.id.substring(0, 5).toUpperCase()}`;
             }
@@ -207,9 +178,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               display_id: displayId,
               type: row.type,
               entity: entityName,
+              entity_id: row.entity_id,
               amount: `₹ ${Number(row.amount).toLocaleString()}`,
               date: row.date,
-              status: row.status
+              status: row.status,
+              description: row.description
             };
           });
           setTransactions(mappedTxs);
@@ -269,6 +242,97 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const recordFarmerPayment = async (farmerId: string, amount: number, type: "Advance" | "Payment" | "Settlement", mode: string, referenceNo?: string, notes?: string, date?: string) => {
+    const farmer = farmers.find(f => f.id === farmerId);
+    if (!farmer) return;
+    
+    // Determine balance adjustment. If we pay the farmer (Advance or Settlement), the balance goes down (we owe them less, or they owe us more).
+    let balanceChange = -Math.abs(amount);
+    
+    const newBalance = Number(farmer.balance) + balanceChange;
+    
+    const paymentEntry = {
+      type: type,
+      entity_id: farmerId,
+      entity_type: "farmer",
+      amount: amount,
+      date: date || new Date().toISOString().split('T')[0],
+      status: "Completed",
+      description: `[${mode}] ${referenceNo ? 'Ref: '+referenceNo : ''} ${notes || ''}`.trim()
+    };
+    
+    // Update DB
+    const { error: insertError } = await supabase.from("ledger_entries").insert([paymentEntry]);
+    if (insertError) {
+      console.error("Failed to insert payment entry:", insertError);
+      return;
+    }
+
+    const { error: updateError } = await supabase.from("farmers").update({ balance: newBalance }).eq("id", farmerId);
+    if (updateError) {
+      console.error("Failed to update farmer balance:", updateError);
+      return;
+    }
+    
+    setFarmers(prev => prev.map(f => f.id === farmerId ? { ...f, balance: newBalance } : f));
+    
+    if (type === "Payment" || type === "Settlement" || type === "Advance") {
+      let remainingPayment = amount;
+      const { data: unpaidPurchases } = await supabase
+        .from("purchases")
+        .select("*")
+        .eq("farmer_id", farmerId)
+        .gt("net_payable", 0)
+        .order("date", { ascending: true })
+        .order("created_at", { ascending: true });
+
+      if (unpaidPurchases && unpaidPurchases.length > 0) {
+        const updates = [];
+        const updatedLocalPurchases: any[] = [];
+
+        for (const p of unpaidPurchases) {
+          if (remainingPayment <= 0) break;
+
+          let newNetPayable = p.net_payable;
+          if (p.net_payable <= remainingPayment) {
+            remainingPayment -= p.net_payable;
+            newNetPayable = 0;
+          } else {
+            newNetPayable -= remainingPayment;
+            remainingPayment = 0;
+          }
+
+          updates.push({ id: p.id, net_payable: newNetPayable });
+          updatedLocalPurchases.push({ id: p.id, net_payable: newNetPayable });
+        }
+
+        if (updates.length > 0) {
+          for (const update of updates) {
+            await supabase.from("purchases").update({ net_payable: update.net_payable }).eq("id", update.id);
+          }
+          
+          setPurchases(prev => prev.map(p => {
+            const matched = updatedLocalPurchases.find(up => up.id === p.id);
+            return matched ? { ...p, net_payable: matched.net_payable } : p;
+          }));
+        }
+      }
+    }
+
+    // Create local transaction object to immediately show in UI
+    const newTx: Transaction = {
+      id: Math.random().toString(36).substr(2, 9),
+      type: type,
+      entity: farmer.name,
+      entity_id: farmerId,
+      amount: `₹ ${amount.toLocaleString()}`,
+      date: paymentEntry.date,
+      status: "Completed",
+      description: paymentEntry.description
+    };
+    setTransactions(prev => [newTx, ...prev]);
+  };
+
   const updateFarmer = async (farmer: Farmer) => {
     const { error } = await supabase.from("farmers").update(farmer).eq("id", farmer.id);
     if (!error) {
@@ -276,21 +340,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const updateCustomerBalance = async (id: string, amountToAdd: number) => {
-    const customer = customers.find(c => c.id === id);
-    if (!customer) return;
-    const newBalance = Number(customer.balance) + amountToAdd;
-    
-    const { error } = await supabase.from("customers").update({ balance: newBalance }).eq("id", id);
-    if (!error) {
-      setCustomers(prev => prev.map(c => c.id === id ? { ...c, balance: newBalance } : c));
-    }
-  };
-
   const addAgent = async (agent: Omit<Agent, "id">) => {
     const { data, error } = await supabase.from("agents").insert([agent]).select().single();
     if (!error && data) {
       setAgents((prev) => [data, ...prev]);
+      return data;
     }
   };
 
@@ -301,33 +355,66 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const addCustomer = async (customer: Omit<Customer, "id">) => {
-    const { data, error } = await supabase.from("customers").insert([customer]).select().single();
-    if (!error && data) {
-      setCustomers((prev) => [data, ...prev]);
+  const updateAgentBalance = async (id: string, amountToAdd: number) => {
+    const agent = agents.find(a => a.id === id);
+    if (!agent) return;
+    const newBalance = Number(agent.balance) + amountToAdd;
+    
+    const { error } = await supabase.from("agents").update({ balance: newBalance }).eq("id", id);
+    if (!error) {
+      setAgents(prev => prev.map(a => a.id === id ? { ...a, balance: newBalance } : a));
     }
   };
 
-  const updateCustomer = async (customer: Customer) => {
-    const { error } = await supabase.from("customers").update(customer).eq("id", customer.id);
-    if (!error) {
-      setCustomers(prev => prev.map(c => c.id === customer.id ? customer : c));
+  const recordAgentPayment = async (agentId: string, amount: number, type: "Advance" | "Payment", mode: string, referenceNo?: string, notes?: string, date?: string) => {
+    const agent = agents.find(a => a.id === agentId);
+    if (!agent) return;
+    
+    // Determine balance adjustment. Advances/Payments increase balance (Agent pays us).
+    let balanceChange = amount;
+    
+    const newBalance = Number(agent.balance) + balanceChange;
+    
+    const paymentEntry = {
+      type: type,
+      entity_id: agentId,
+      entity_type: "agent",
+      amount: amount,
+      date: date || new Date().toISOString().split('T')[0],
+      status: "Completed",
+      description: `[${mode}] ${referenceNo ? 'Ref: '+referenceNo : ''} ${notes || ''}`.trim()
+    };
+    
+    // Update DB
+    const { error: insertError } = await supabase.from("ledger_entries").insert([paymentEntry]);
+    if (insertError) {
+      console.error("Failed to insert payment entry:", insertError);
+      return;
     }
+    
+    const { error: updateError } = await supabase.from("agents").update({ balance: newBalance }).eq("id", agentId);
+    if (updateError) {
+      console.error("Failed to update agent balance:", updateError);
+      return;
+    }
+    
+    // Update local state
+    setAgents(prev => prev.map(a => a.id === agentId ? { ...a, balance: newBalance } : a));
   };
+
 
   const addTransaction = async (tx: Omit<Transaction, "id"> & { display_id?: string }) => {
     // For local UI immediately
     let prefix = "TXN";
     if (tx.type === "Purchase") prefix = "RCPT";
     else if (tx.type === "Sale") prefix = "INV";
-    else if (tx.type === "Consignment") prefix = "DSP";
     else if (tx.type === "Expense") prefix = "EXP";
     else if (tx.type === "Settlement") prefix = "SET";
     
     // For local UI we can use the passed reference_id or generate a temp one
     let tempId = tx.display_id || `${prefix}-${Date.now().toString().slice(-6)}`;
     
-    // For Purchases, Sales, Consignments we map to the exact document ID on load. 
+    // For Purchases, Sales we map to the exact document ID on load. 
     // Here we can just use tempId because reload will fix it.
     
     setTransactions(prev => [{ ...tx, id: tempId }, ...prev]);
@@ -335,10 +422,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // In a real app we would map tx to the ledger_entries schema completely
     const amountNum = Number(tx.amount.replace(/[^0-9.-]+/g,""));
     
-    // Determine entity type for the DB enum (farmer, agent, customer)
+    // Determine entity type for the DB enum (farmer, agent)
     let dbEntityType = "farmer";
-    if (tx.type === "Sale") dbEntityType = "customer";
-    if (tx.type === "Consignment" || tx.type === "Settlement" && tx.entity?.toLowerCase().includes("agent")) dbEntityType = "agent";
+    if (tx.type === "Settlement" && tx.entity?.toLowerCase().includes("agent")) dbEntityType = "agent";
     
     await supabase.from("ledger_entries").insert([{
       type: tx.type,
@@ -375,12 +461,40 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  const addWarehouse = (warehouse: Warehouse) => {
-    setWarehouses(prev => [...prev, warehouse]);
+  const deleteExpense = async (id: string) => {
+    const { error } = await supabase.from("ledger_entries").delete().eq("id", id);
+    if (!error) {
+      setExpenses(prev => prev.filter(e => e.id !== id));
+      setTransactions(prev => prev.filter(tx => tx.id !== id));
+    } else {
+      console.error("Failed to delete expense:", error);
+    }
   };
 
   const addCommodity = (commodity: Commodity) => {
     setCommodities(prev => [...prev, commodity]);
+  };
+
+  const updateCommodity = async (commodity: Commodity) => {
+    const { error } = await supabase.from("commodities").update({
+      name: commodity.name,
+      unit: commodity.unit
+    }).eq("id", commodity.id);
+
+    if (!error) {
+      setCommodities(prev => prev.map(c => c.id === commodity.id ? commodity : c));
+    } else {
+      console.error("Failed to update commodity:", error);
+    }
+  };
+
+  const deleteCommodity = async (id: string) => {
+    const { error } = await supabase.from("commodities").delete().eq("id", id);
+    if (!error) {
+      setCommodities(prev => prev.filter(c => c.id !== id));
+    } else {
+      console.error("Failed to delete commodity:", error);
+    }
   };
 
   const addPurchase = (purchase: any) => {
@@ -391,74 +505,100 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setSales(prev => [sale, ...prev]);
   };
 
-  const addConsignment = (consignment: any) => {
-    setConsignments(prev => [consignment, ...prev]);
+
+  const addAgentRequirement = async (req: any) => {
+    const { data, error } = await supabase.from("agent_requirements").insert([req]).select().single();
+    if (!error && data) {
+      setAgentRequirements(prev => [data, ...prev]);
+    } else {
+      console.error("Failed to add agent requirement", error);
+    }
   };
 
-  const settleConsignment = async (id: string, grossSale: number, commissionPercent: number, netRealization: number, agentId: string) => {
-    // 1. Update Consignment in Supabase
-    const { error: consignmentError } = await supabase.from("consignments")
-      .update({
-        status: "Settled",
-        gross_sale: grossSale,
-        commission_percent: commissionPercent,
-        net_realization: netRealization,
-        net_pl: netRealization // default since cost_basis is 0
-      })
-      .eq("dispatch_no", id);
-
-    if (consignmentError) {
-      console.error("Failed to settle consignment:", consignmentError);
-      return;
+  const updateAgentRequirement = async (req: any) => {
+    const { error } = await supabase.from("agent_requirements").update(req).eq("id", req.id);
+    if (!error) {
+      setAgentRequirements(prev => prev.map(r => r.id === req.id ? req : r));
+    } else {
+      console.error("Failed to update agent requirement", error);
     }
+  };
 
-    // 2. Create Ledger Entry for Settlement
-    const entry = {
-      type: "Settlement",
-      entity_id: agentId,
-      entity_type: "agent",
-      amount: netRealization,
-      date: new Date().toISOString().split('T')[0],
-      status: "Completed",
-      description: `Settlement for Consignment ${id}`
-    };
+  const addAgentDispatch = async (dispatch: any) => {
+    try {
+      const { data, error } = await supabase
+        .from("agent_dispatches")
+        .insert([{
+          agent_requirement_id: dispatch.agent_requirement_id,
+          date: dispatch.date,
+          quantity: dispatch.quantity,
+          rate: dispatch.rate,
+          vehicle_no: dispatch.vehicle_no,
+          driver_name: dispatch.driver_name,
+          freight_cost: dispatch.freight_cost,
+          waste_kg: dispatch.waste_kg || 0,
+          extra_charges: dispatch.extra_charges,
+          bags: dispatch.bags,
+          broker_name: dispatch.broker_name,
+          vehicle_owner: dispatch.vehicle_owner,
+          transport_name: dispatch.transport_name,
+          driver_mobile: dispatch.driver_mobile,
+          license_no: dispatch.license_no,
+          agent_commission: dispatch.agent_commission,
+          total_amount: dispatch.total_amount
+        }])
+        .select()
+        .single();
+      if (!error && data) {
+        setAgentDispatches(prev => [data, ...prev]);
 
-    const { error: ledgerError } = await supabase.from("ledger_entries").insert([entry]);
-    if (ledgerError) {
-      console.error("Failed to create ledger entry for settlement:", ledgerError);
+        // Debit the Agent's ledger instantly for the complete dispatch cost
+        const req = agentRequirements.find((r: any) => r.id === dispatch.agent_requirement_id);
+        if (req && dispatch.total_amount > 0) {
+          const agentId = req.agent_id;
+          
+          const agentLedgerEntry = {
+            type: "Sale", // Represents a sale/dispatch to the agent
+            entity_id: agentId,
+            entity_type: "agent",
+            reference_id: data.id,
+            amount: dispatch.total_amount,
+            date: dispatch.date,
+            status: "Completed",
+            description: `Dispatch against Req ${req.id.substring(0,6)}`
+          };
+          
+          await supabase.from("ledger_entries").insert([agentLedgerEntry]);
+          
+          // Update Agent Balance in DB and local state
+          // Subtracting means Agent owes us (Receivable) -> balance gets smaller (more negative)
+          await updateAgentBalance(agentId, -dispatch.total_amount);
+        }
+
+      } else {
+        console.error("Failed to add agent dispatch", error);
+      }
+    } catch (error) {
+      console.error("Failed to add agent dispatch", error);
     }
-
-    // 3. Update agent balance locally and in DB
-    const agent = agents.find(a => a.id === agentId);
-    if (agent) {
-      const newBalance = Number(agent.balance) + netRealization;
-      await supabase.from("agents").update({ balance: newBalance }).eq("id", agentId);
-      setAgents(prev => prev.map(a => a.id === agentId ? { ...a, balance: newBalance } : a));
-    }
-
-    // Optional: We can add a transaction to visually show the settlement in the generic ledger view
-    addTransaction({
-      type: "Settlement",
-      entity: agent?.name || "Agent",
-      amount: `₹ ${netRealization.toLocaleString()}`,
-      date: new Date().toISOString().split('T')[0],
-      status: "Completed"
-    });
   };
 
   return (
-    <StoreContext.Provider value={{ farmers, addFarmer, updateFarmer, updateFarmerBalance, agents, addAgent, updateAgent, customers, addCustomer, updateCustomer, updateCustomerBalance, transactions, addTransaction, expenses, addExpense,
+    <StoreContext.Provider value={{ farmers, addFarmer, updateFarmer, updateFarmerBalance, recordFarmerPayment, agents, addAgent, updateAgent, updateAgentBalance, recordAgentPayment, transactions, addTransaction, expenses, addExpense, deleteExpense,
         commodities,
         addCommodity,
-        warehouses,
-        addWarehouse,
+        updateCommodity,
+        deleteCommodity,
+
         purchases,
         addPurchase,
         sales,
         addSale,
-        consignments,
-        addConsignment,
-        settleConsignment,
+        agentRequirements,
+        addAgentRequirement,
+        updateAgentRequirement,
+        agentDispatches,
+        addAgentDispatch,
         loading,
         isMobileMenuOpen,
         setIsMobileMenuOpen,

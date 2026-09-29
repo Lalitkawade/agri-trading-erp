@@ -7,7 +7,7 @@ import { supabase } from "@/utils/supabase/client";
 import DailyReportModal from "@/components/modals/DailyReportModal";
 
 export default function Dashboard() {
-  const { transactions, farmers, agents, customers, expenses, commodities, purchases, sales, consignments } = useStore();
+  const { transactions, farmers, agents, expenses, commodities, purchases, sales, agentDispatches, agentRequirements } = useStore();
   const [searchQuery, setSearchQuery] = useState("");
   const [showSearchResults, setShowSearchResults] = useState(false);
   const searchContainerRef = useRef<HTMLDivElement>(null);
@@ -41,7 +41,6 @@ export default function Dashboard() {
         // We no longer fetch from Supabase here. We use the global StoreContext.
         const pData = purchases;
         const sData = sales;
-        const cData = consignments;
         const eData = expenses;
 
         let totalPurchases = 0;
@@ -62,17 +61,15 @@ export default function Dashboard() {
           
           if (p.unit === 'Qtl') {
             weightInKg *= 100;
-            wasteInKg *= 100;
           } else if (p.unit === 'Tonn') {
             weightInKg *= 1000;
-            wasteInKg *= 1000;
           }
           
           let netWeight = weightInKg - wasteInKg;
           
           const existing = stockMap.get(p.commodity) || { gross: 0, waste: 0, net: 0 };
           existing.gross += weightInKg;
-          existing.waste += wasteInKg;
+          // Don't add purchase waste to the visual 'Waste' column as requested by user
           existing.net += netWeight;
           stockMap.set(p.commodity, existing);
         });
@@ -90,29 +87,41 @@ export default function Dashboard() {
           stockMap.set(s.commodity, existing);
         });
 
-        (cData || []).forEach(c => {
-          let weightInKg = Number(c.quantity || 0);
-          if (c.unit === 'Qtl') weightInKg *= 100;
-          else if (c.unit === 'Tonn') weightInKg *= 1000;
-          
-          const existing = stockMap.get(c.commodity) || { gross: 0, waste: 0, net: 0 };
-          existing.gross -= weightInKg;
-          existing.net -= weightInKg;
-          stockMap.set(c.commodity, existing);
+        (agentDispatches || []).forEach(d => {
+          // Find the linked requirement to get the commodity
+          const req = agentRequirements.find(r => r.id === d.agent_requirement_id);
+          if (req && req.commodity) {
+            let weightInKg = Number(d.quantity || 0);
+            let wasteInKg = Number(d.waste_kg || 0);
+            
+            const commData = commodities.find(c => c.name === req.commodity);
+            const reqUnit = commData ? commData.unit : 'Qtl';
 
-          if (c.status === 'Settled') {
-            totalSales += Number(c.net_realization || 0);
+            if (reqUnit === 'Qtl' || reqUnit === 'Quintal') {
+              weightInKg *= 100;
+            } else if (reqUnit === 'Tonn') {
+              weightInKg *= 1000;
+            }
+            
+            const existing = stockMap.get(req.commodity) || { gross: 0, waste: 0, net: 0 };
+            existing.gross -= weightInKg;
+            existing.waste += wasteInKg;
+            existing.net -= (weightInKg + wasteInKg);
+            stockMap.set(req.commodity, existing);
           }
         });
 
+
         let payable = 0;
+        let receivable = 0;
+
         farmers.forEach(f => {
           if (f.balance > 0) payable += Number(f.balance);
+          if (f.balance < 0) receivable += Math.abs(Number(f.balance));
         });
 
-        let receivable = 0;
-        customers.forEach(c => {
-          if (c.balance > 0) receivable += Number(c.balance); // Assuming positive balance means they owe us
+        agents.forEach(a => {
+          if (a.balance < 0) receivable += Math.abs(Number(a.balance));
         });
 
         const stockItems = Array.from(stockMap.entries()).map(([k, v]) => ({
@@ -121,6 +130,24 @@ export default function Dashboard() {
           waste: v.waste.toLocaleString(),
           value: v.net.toLocaleString()
         }));
+
+        let stockValue = 0;
+        Array.from(stockMap.entries()).forEach(([commodity, stats]) => {
+           let totalCommPurchases = 0;
+           let totalCommQty = 0;
+           (pData || []).forEach(p => {
+               if (p.commodity === commodity) {
+                   totalCommPurchases += Number(p.total_amount || 0);
+                   let qty = Number(p.gross_weight || 0) - Number(p.expected_waste || 0);
+                   if (p.unit === 'Qtl') qty *= 100;
+                   else if (p.unit === 'Tonn') qty *= 1000;
+                   totalCommQty += qty;
+               }
+           });
+           const avgPrice = totalCommQty > 0 ? (totalCommPurchases / totalCommQty) : 0;
+           stockValue += (stats.net * avgPrice);
+        });
+
 
         // Compute 7 days chart data
         const last7Days = Array.from({length: 7}).map((_, i) => {
@@ -152,17 +179,7 @@ export default function Dashboard() {
           commoditySalesMap.set(comm, (commoditySalesMap.get(comm) || 0) + Number(s.total_amount || 0));
         });
 
-        (cData || []).forEach(c => {
-          if (c.status === 'Settled') {
-            if (c.date) {
-              const dayData = last7Days.find(d => d.dateStr === c.date);
-              if (dayData) dayData.sales += Number(c.net_realization || 0);
-            }
-            
-            const comm = c.commodity || "Unknown";
-            commoditySalesMap.set(comm, (commoditySalesMap.get(comm) || 0) + Number(c.net_realization || 0));
-          }
-        });
+
 
         const todayStr = new Date().toISOString().split('T')[0];
         const dailyStockMap = new Map<string, { purchased: number, sold: number, wastage: number }>();
@@ -175,8 +192,8 @@ export default function Dashboard() {
           if (p.date === todayStr) {
             let weightInKg = Number(p.gross_weight || 0);
             let wasteInKg = Number(p.expected_waste || 0);
-            if (p.unit === 'Qtl') { weightInKg *= 100; wasteInKg *= 100; }
-            else if (p.unit === 'Tonn') { weightInKg *= 1000; wasteInKg *= 1000; }
+            if (p.unit === 'Qtl') { weightInKg *= 100; }
+            else if (p.unit === 'Tonn') { weightInKg *= 1000; }
             
             const existing = dailyStockMap.get(p.commodity) || { purchased: 0, sold: 0, wastage: 0 };
             existing.purchased += weightInKg;
@@ -197,17 +214,7 @@ export default function Dashboard() {
           }
         });
 
-        (cData || []).forEach(c => {
-          if (c.date === todayStr) {
-            let weightInKg = Number(c.quantity || 0);
-            if (c.unit === 'Qtl') weightInKg *= 100;
-            else if (c.unit === 'Tonn') weightInKg *= 1000;
-            
-            const existing = dailyStockMap.get(c.commodity) || { purchased: 0, sold: 0, wastage: 0 };
-            existing.sold += weightInKg;
-            dailyStockMap.set(c.commodity, existing);
-          }
-        });
+
 
         const computedDailyStock = Array.from(stockMap.entries()).map(([commodity, totalStock]) => {
           const today = dailyStockMap.get(commodity) || { purchased: 0, sold: 0, wastage: 0 };
@@ -252,7 +259,7 @@ export default function Dashboard() {
           totalPurchases,
           totalSales,
           totalExpenses,
-          netProfit: totalSales - totalPurchases - totalExpenses,
+          netProfit: totalSales + stockValue - totalPurchases - totalExpenses,
           payable,
           receivable,
           stock: stockItems.length > 0 ? stockItems : [{name: "No Data", value: "0 units"}],
@@ -268,7 +275,7 @@ export default function Dashboard() {
       // End of loadStats
     }
     loadStats();
-  }, [farmers, customers, purchases, sales, consignments, expenses]);
+  }, [farmers, purchases, sales, expenses]);
 
   type StatItem = {
     name: string;
@@ -303,7 +310,7 @@ export default function Dashboard() {
         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-green-600"><path d="M2 12h4l3-9 5 18 3-9h5"></path></svg>
       ),
       bgColor: "bg-green-50",
-      href: "/transactions?type=sale"
+      href: "/agent-procurement"
     },
     { 
       name: "Total Expenses", 
@@ -342,16 +349,17 @@ export default function Dashboard() {
       href: "/partners?type=farmer"
     }, 
     { 
-      name: "Customers Receivable", 
+      name: "Total Receivables", 
       value: `₹ ${dashboardData.receivable.toLocaleString()}`, 
       change: "--", 
-      changeType: "neutral",
+      changeType: "neutral", 
       icon: (
-        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-purple-600"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><polyline points="16 11 18 13 22 9"></polyline></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-indigo-600"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
       ),
-      bgColor: "bg-purple-50",
-      href: "/partners?type=customer"
+      bgColor: "bg-indigo-50",
+      href: "/partners"
     }, 
+
     { 
       name: "Commodity Stock", 
       subStats: dashboardData.stock,
@@ -415,11 +423,10 @@ export default function Dashboard() {
   const globalSearchResults = {
     farmers: farmers.filter(f => f.name.toLowerCase().includes(normalizedQuery) || f.phone.includes(normalizedQuery)),
     agents: agents.filter(a => a.name.toLowerCase().includes(normalizedQuery) || a.phone.includes(normalizedQuery)),
-    customers: customers.filter(c => c.name.toLowerCase().includes(normalizedQuery) || c.phone.includes(normalizedQuery)),
     commodities: commodities.filter(c => c.name.toLowerCase().includes(normalizedQuery)),
     transactions: filteredTransactions.slice(0, 10)
   };
-  const hasSearchResults = searchQuery.length > 0 && (globalSearchResults.farmers.length > 0 || globalSearchResults.agents.length > 0 || globalSearchResults.customers.length > 0 || globalSearchResults.commodities.length > 0 || globalSearchResults.transactions.length > 0);
+  const hasSearchResults = searchQuery.length > 0 && (globalSearchResults.farmers.length > 0 || globalSearchResults.agents.length > 0 || globalSearchResults.commodities.length > 0 || globalSearchResults.transactions.length > 0);
 
   return (
     <div className="w-full pb-10">
@@ -469,17 +476,6 @@ export default function Dashboard() {
                   </div>
                 )}
                 
-                {globalSearchResults.customers.length > 0 && (
-                  <div>
-                    <div className="text-xs font-bold text-slate-400 uppercase px-3 py-1 bg-slate-50 rounded-md">Customers</div>
-                    {globalSearchResults.customers.map(c => (
-                      <Link key={c.id} href="/partners?type=customer" className="block px-3 py-2 hover:bg-slate-50 rounded-lg group">
-                        <div className="text-sm font-semibold text-slate-700 group-hover:text-blue-600 transition-colors">{c.name}</div>
-                        <div className="text-xs text-slate-500">{c.phone}</div>
-                      </Link>
-                    ))}
-                  </div>
-                )}
 
                 {globalSearchResults.agents.length > 0 && (
                   <div>
@@ -512,7 +508,6 @@ export default function Dashboard() {
                       let typeParam = "";
                       if (tx.type === "Purchase") typeParam = "purchase";
                       else if (tx.type === "Sale") typeParam = "sale";
-                      else if (tx.type === "Consignment") typeParam = "consignments";
                       return (
                       <Link key={tx.id} href={`/transactions${typeParam ? `?type=${typeParam}&viewId=${tx.display_id || tx.id}` : ''}`} className="flex justify-between items-center px-3 py-2 hover:bg-slate-50 rounded-lg group">
                         <div>
@@ -666,13 +661,13 @@ export default function Dashboard() {
                 </Link>
                 
                 {/* Sale */}
-                <Link href="/transactions?type=sale" className="bg-white border border-slate-200 hover:border-blue-500 hover:bg-blue-50 text-slate-600 hover:text-blue-700 p-2 sm:px-3.5 sm:py-2 rounded-xl font-semibold transition-all shadow-sm flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1.5 sm:gap-2 text-[10px] sm:text-[12px] text-center">
+                <Link href="/agent-procurement" className="bg-white border border-slate-200 hover:border-blue-500 hover:bg-blue-50 text-slate-600 hover:text-blue-700 p-2 sm:px-3.5 sm:py-2 rounded-xl font-semibold transition-all shadow-sm flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1.5 sm:gap-2 text-[10px] sm:text-[12px] text-center">
                   <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="text-blue-600"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
                   Sale
                 </Link>
                 
                 {/* Consignments */}
-                <Link href="/transactions?type=consignments" className="bg-white border border-slate-200 hover:border-purple-500 hover:bg-purple-50 text-slate-600 hover:text-purple-700 p-2 sm:px-3.5 sm:py-2 rounded-xl font-semibold transition-all shadow-sm flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1.5 sm:gap-2 text-[10px] sm:text-[12px] text-center">
+                <Link href="/agent-procurement" className="bg-white border border-slate-200 hover:border-purple-500 hover:bg-purple-50 text-slate-600 hover:text-purple-700 p-2 sm:px-3.5 sm:py-2 rounded-xl font-semibold transition-all shadow-sm flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1.5 sm:gap-2 text-[10px] sm:text-[12px] text-center">
                   <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="text-purple-600"><rect x="1" y="3" width="15" height="13"></rect><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon><circle cx="5.5" cy="18.5" r="2.5"></circle><circle cx="18.5" cy="18.5" r="2.5"></circle></svg>
                   <span className="truncate w-full sm:w-auto">Dispatch</span>
                 </Link>
@@ -689,11 +684,7 @@ export default function Dashboard() {
                   Agent
                 </Link>
 
-                {/* Customer */}
-                <Link href="/partners?type=customer" className="bg-white border border-slate-200 hover:border-rose-500 hover:bg-rose-50 text-slate-600 hover:text-rose-700 p-2 sm:px-3.5 sm:py-2 rounded-xl font-semibold transition-all shadow-sm flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1.5 sm:gap-2 text-[10px] sm:text-[12px] text-center">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="text-rose-600"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
-                  Customer
-                </Link>
+
               </div>
             </div>
           </div>
@@ -886,7 +877,7 @@ export default function Dashboard() {
                           <div className="w-8 h-8 rounded-full border border-slate-200 flex items-center justify-center shrink-0 bg-slate-50 text-slate-500">
                             {tx.type === 'Purchase' && <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>}
                             {tx.type === 'Sale' && <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>}
-                            {tx.type === 'Consignment' && <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="1" y="3" width="15" height="13"></rect><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon><circle cx="5.5" cy="18.5" r="2.5"></circle><circle cx="18.5" cy="18.5" r="2.5"></circle></svg>}
+
                             {tx.type === 'Expense' && <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 3h12" /><path d="M6 8h12" /><path d="m6 13 8.5 8" /><path d="M6 13h3" /><path d="M9 13c6.667 0 6.667-10 0-10" /></svg>}
                             {tx.type === 'Settlement' && <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>}
                           </div>

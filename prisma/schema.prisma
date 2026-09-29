@@ -26,6 +26,9 @@ model Agent {
   location    String?
   balance     Float    @default(0) // Positive means they owe us
   consignments AgentConsignment[]
+  requirements AgentRequirement[]
+  advances     AgentAdvance[]
+  settlements  AgentSettlement[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 }
@@ -48,26 +51,80 @@ model Commodity {
   purchases   Purchase[]
   sales       DirectSale[]
   consignments AgentConsignment[]
+  agentRequirements AgentRequirement[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 }
 
 model Purchase {
+  id                 String    @id @default(uuid())
+  date               DateTime  @default(now())
+  farmerId           String
+  farmer             Farmer    @relation(fields: [farmerId], references: [id])
+  agentRequirementId String
+  agentRequirement   AgentRequirement @relation(fields: [agentRequirementId], references: [id])
+  commodityId        String
+  commodity          Commodity @relation(fields: [commodityId], references: [id])
+  grossWeight        Float
+  wastePercent       Float     @default(0)
+  wasteWeight        Float     @default(0)
+  netWeight          Float
+  unitPrice          Float
+  totalAmount        Float
+  hamali             Float     @default(0)
+  tolai              Float     @default(0)
+  transport          Float     @default(0)
+  otherCharges       Float     @default(0)
+  netPurchaseAmount  Float     @default(0)
+  paidAmount         Float     @default(0)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+}
+
+model AgentRequirement {
+  id              String   @id @default(uuid())
+  date            DateTime @default(now())
+  agentId         String
+  agent           Agent    @relation(fields: [agentId], references: [id])
+  commodityId     String
+  commodity       Commodity @relation(fields: [commodityId], references: [id])
+  requiredQuantity Float
+  expectedRate    Float?
+  destination     String?
+  notes           String?
+  status          String   @default("PENDING") // PENDING, PARTIAL, COMPLETED, CANCELLED
+  purchases       Purchase[]
+  settlements     AgentSettlement[]
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model AgentAdvance {
   id            String    @id @default(uuid())
   date          DateTime  @default(now())
-  farmerId      String
-  farmer        Farmer    @relation(fields: [farmerId], references: [id])
-  commodityId   String
-  commodity     Commodity @relation(fields: [commodityId], references: [id])
-  grossWeight   Float
-  wastePercent  Float     @default(0)
-  wasteWeight   Float     @default(0)
-  netWeight     Float
-  unitPrice     Float
-  totalAmount   Float
-  paidAmount    Float     @default(0)
+  agentId       String
+  agent         Agent     @relation(fields: [agentId], references: [id])
+  amount        Float
+  notes         String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+}
+
+model AgentSettlement {
+  id                  String   @id @default(uuid())
+  date                DateTime @default(now())
+  agentId             String
+  agent               Agent    @relation(fields: [agentId], references: [id])
+  agentRequirementId  String
+  agentRequirement    AgentRequirement @relation(fields: [agentRequirementId], references: [id])
+  totalProcurementCost Float
+  totalAdvances       Float
+  commissionAmount    Float
+  netPayable          Float    // Positive means we owe Agent, Negative means Agent owes us
+  isSettled           Boolean  @default(false)
+  notes               String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 }
 
 model AdvancePayment {

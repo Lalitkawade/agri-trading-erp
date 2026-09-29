@@ -1,0 +1,3 @@
+ALTER TABLE public.agent_dispatches 
+ADD COLUMN IF NOT EXISTS agent_commission NUMERIC DEFAULT 0,
+ADD COLUMN IF NOT EXISTS total_amount NUMERIC DEFAULT 0;
