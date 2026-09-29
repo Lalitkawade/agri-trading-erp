@@ -84,7 +84,7 @@ export default function AgentProcurementPage() {
         isOpen={isDispatchModalOpen} 
         onClose={() => { setIsDispatchModalOpen(false); setSelectedReq(null); }} 
         requirement={selectedReq}
-        procuredQty={selectedReq ? getProcuredQuantity(selectedReq.id) : 0}
+        availableQty={selectedReq ? getProcuredQuantity(selectedReq.id) : 0}
       />
       
       <ViewDispatchesModal 

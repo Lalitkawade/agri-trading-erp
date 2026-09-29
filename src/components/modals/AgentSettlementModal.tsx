@@ -11,20 +11,20 @@ interface AgentSettlementModalProps {
 }
 
 export default function AgentSettlementModal({ isOpen, onClose, requirement }: AgentSettlementModalProps) {
-  const { agents, purchases, addAgentSettlement } = useStore();
+  const { agents, purchases, addAgentSettlement } = useStore() as any;
   
   const [totalProcurementCost, setTotalProcurementCost] = useState(0);
   const [totalAdvances, setTotalAdvances] = useState(0);
   const [commissionAmount, setCommissionAmount] = useState(0);
   const [notes, setNotes] = useState("");
 
-  const agent = agents.find(a => a.id === requirement?.agent_id);
+  const agent = agents.find((a: any) => a.id === requirement?.agent_id);
 
   useEffect(() => {
     if (isOpen && requirement) {
       // Calculate total procurement cost from purchases linked to this requirement
-      const linkedPurchases = purchases.filter(p => p.agent_requirement_id === requirement.id);
-      const totalCost = linkedPurchases.reduce((sum, p) => sum + (Number(p.net_purchase_amount) || Number(p.total_amount)), 0);
+      const linkedPurchases = purchases.filter((p: any) => p.agent_requirement_id === requirement.id);
+      const totalCost = linkedPurchases.reduce((sum: any, p: any) => sum + (Number(p.net_purchase_amount) || Number(p.total_amount)), 0);
       
       setTotalProcurementCost(totalCost);
       
@@ -73,7 +73,7 @@ export default function AgentSettlementModal({ isOpen, onClose, requirement }: A
             <div><span className="text-slate-500">Agent:</span> <span className="font-bold">{agent.name}</span></div>
             <div><span className="text-slate-500">Commodity:</span> <span className="font-bold">{requirement.commodity}</span></div>
             <div><span className="text-slate-500">Req Qty:</span> <span className="font-bold">{requirement.required_quantity} Qtl</span></div>
-            <div><span className="text-slate-500">Procured:</span> <span className="font-bold">{purchases.filter(p => p.agent_requirement_id === requirement.id).reduce((sum, p) => sum + p.gross_weight, 0)} {purchases.find(p => p.agent_requirement_id === requirement.id)?.unit || 'Qtl'}</span></div>
+            <div><span className="text-slate-500">Procured:</span> <span className="font-bold">{purchases.filter((p: any) => p.agent_requirement_id === requirement.id).reduce((sum: any, p: any) => sum + p.gross_weight, 0)} {purchases.find((p: any) => p.agent_requirement_id === requirement.id)?.unit || 'Qtl'}</span></div>
           </div>
         </div>
 

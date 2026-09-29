@@ -33,7 +33,7 @@ export default function SettingsPage() {
         Village: f.village || "-",
         Phone: f.phone || "-",
         "Balance (₹)": Number(f.balance) || 0,
-        "Created At": new Date(f.created_at).toLocaleDateString()
+        "Created At": (f as any).created_at ? new Date((f as any).created_at).toLocaleDateString() : "-"
       }));
       const wsFarmers = XLSX.utils.json_to_sheet(farmersData.length ? farmersData : [{ Message: "No data" }]);
       XLSX.utils.book_append_sheet(wb, wsFarmers, "Farmers");
@@ -44,7 +44,7 @@ export default function SettingsPage() {
         Location: a.location || "-",
         Phone: a.phone || "-",
         "Balance (₹)": Number(a.balance) || 0,
-        "Created At": new Date(a.created_at).toLocaleDateString()
+        "Created At": (a as any).created_at ? new Date((a as any).created_at).toLocaleDateString() : "-"
       }));
       const wsAgents = XLSX.utils.json_to_sheet(agentsData.length ? agentsData : [{ Message: "No data" }]);
       XLSX.utils.book_append_sheet(wb, wsAgents, "Agents");
@@ -52,9 +52,9 @@ export default function SettingsPage() {
       // 3. Format Commodities
       const commoditiesData = (store.commodities || []).map(c => ({
         Name: c.name,
-        "Current Stock (Kg)": Number(c.currentStockInKg) || 0,
-        "Avg Purchase Price (₹)": Number(c.averagePurchasePrice) || 0,
-        "Avg Selling Price (₹)": Number(c.averageSellingPrice) || 0,
+        "Current Stock (Kg)": Number((c as any).currentStockInKg) || 0,
+        "Avg Purchase Price (₹)": Number((c as any).averagePurchasePrice) || 0,
+        "Avg Selling Price (₹)": Number((c as any).averageSellingPrice) || 0,
       }));
       const wsCommodities = XLSX.utils.json_to_sheet(commoditiesData.length ? commoditiesData : [{ Message: "No data" }]);
       XLSX.utils.book_append_sheet(wb, wsCommodities, "Commodities");

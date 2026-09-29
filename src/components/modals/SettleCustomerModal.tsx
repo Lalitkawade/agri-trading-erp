@@ -12,7 +12,7 @@ interface SettleCustomerModalProps {
 }
 
 export default function SettleCustomerModal({ isOpen, onClose, customer, onSuccess }: SettleCustomerModalProps) {
-  const { updateCustomerBalance, addTransaction } = useStore();
+  const { updateCustomerBalance, addTransaction } = useStore() as any;
   const [amount, setAmount] = useState<number | "">("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 

@@ -1,7 +1,20 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useStore, Customer } from "@/store/StoreContext";
+import { useStore } from "@/store/StoreContext";
+
+export interface Customer {
+  id: string;
+  name: string;
+  company: string;
+  phone: string;
+  location: string;
+  balance: number;
+  address?: string;
+  state?: string;
+  state_code?: string;
+  gstin?: string;
+}
 import Modal from "../Modal";
 
 interface AddCustomerModalProps {
@@ -11,7 +24,7 @@ interface AddCustomerModalProps {
 }
 
 export default function AddCustomerModal({ isOpen, onClose, initialData }: AddCustomerModalProps) {
-  const { addCustomer, updateCustomer } = useStore();
+  const { addCustomer, updateCustomer } = useStore() as any;
   const [newCustomer, setNewCustomer] = useState({ 
 
     name: "", company: "", phone: "", location: "", balance: 0,
