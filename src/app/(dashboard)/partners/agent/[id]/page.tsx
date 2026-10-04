@@ -17,7 +17,7 @@ export default function AgentProfilePage() {
   const params = useParams();
   const id = params?.id as string;
   
-  const { agents, agentRequirements, purchases, agentDispatches, loading } = useStore();
+  const { agents, agentRequirements, deleteAgentRequirement, purchases, agentDispatches, loading } = useStore();
   const [ledgerEntries, setLedgerEntries] = useState<any[]>([]);
   const [loadingLedger, setLoadingLedger] = useState(true);
 
@@ -74,20 +74,34 @@ export default function AgentProfilePage() {
 
   // Calculate Metrics
   const agentReqs = agentRequirements.filter((r: any) => r.agent_id === agent.id);
+
+  const normalizeWeight = (weight: number, fromUnit: string, toUnit: string) => {
+    if (!weight) return 0;
+    if (fromUnit === toUnit) return weight;
+    let weightInKg = weight;
+    if (fromUnit === 'Qtl' || fromUnit === 'Quintal') weightInKg = weight * 100;
+    if (fromUnit === 'Tonn' || fromUnit === 'Ton') weightInKg = weight * 1000;
   
-  const getProcuredQuantity = (reqId: string) => {
+    if (toUnit === 'Qtl' || toUnit === 'Quintal') return weightInKg / 100;
+    if (toUnit === 'Tonn' || toUnit === 'Ton') return weightInKg / 1000;
+    return weightInKg;
+  };
+  
+  const getProcuredQuantity = (reqId: string, targetUnit: string = 'Qtl') => {
     const linkedPurchases = purchases.filter((p: any) => p.agent_requirement_id === reqId);
-    return linkedPurchases.reduce((sum: number, p: any) => sum + p.gross_weight, 0);
+    return linkedPurchases.reduce((sum: number, p: any) => sum + normalizeWeight(p.gross_weight, p.unit || 'Qtl', targetUnit), 0);
   };
 
-  const getDispatchedQuantity = (reqId: string) => {
+  const getDispatchedQuantity = (reqId: string, targetUnit: string = 'Qtl') => {
     const linkedDispatches = agentDispatches.filter((d: any) => d.agent_requirement_id === reqId);
-    return linkedDispatches.reduce((sum: number, d: any) => sum + d.quantity, 0);
+    const req = agentRequirements.find((r:any) => r.id === reqId);
+    const reqUnit = req ? (req.unit || 'Qtl') : 'Qtl';
+    return linkedDispatches.reduce((sum: number, d: any) => sum + normalizeWeight(d.quantity, reqUnit, targetUnit), 0);
   };
 
-  const getWasteQuantity = (reqId: string) => {
+  const getWasteQuantity = (reqId: string, targetUnit: string = 'Qtl') => {
     const linkedDispatches = agentDispatches.filter((d: any) => d.agent_requirement_id === reqId);
-    return linkedDispatches.reduce((sum: number, d: any) => sum + (Number(d.waste_kg) || 0), 0);
+    return linkedDispatches.reduce((sum: number, d: any) => sum + normalizeWeight(Number(d.waste_kg) || 0, 'Kg', targetUnit), 0);
   };
 
   let totalTarget = 0;
@@ -96,10 +110,11 @@ export default function AgentProfilePage() {
   let totalAvailableStock = 0;
 
   agentReqs.forEach((req: any) => {
-    totalTarget += req.required_quantity;
-    const procured = getProcuredQuantity(req.id);
-    const dispatched = getDispatchedQuantity(req.id);
-    const waste = getWasteQuantity(req.id);
+    // For aggregate metrics, converting to 'Qtl' to maintain standard unit
+    totalTarget += normalizeWeight(req.required_quantity, req.unit || 'Qtl', 'Qtl');
+    const procured = getProcuredQuantity(req.id, 'Qtl');
+    const dispatched = getDispatchedQuantity(req.id, 'Qtl');
+    const waste = getWasteQuantity(req.id, 'Qtl');
     
     totalProcured += procured;
     totalDispatched += dispatched;
@@ -253,9 +268,10 @@ export default function AgentProfilePage() {
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {agentReqs.map((req: any) => {
-                        const procured = getProcuredQuantity(req.id);
-                        const dispatched = getDispatchedQuantity(req.id);
-                        const waste = getWasteQuantity(req.id);
+                        const reqUnit = req.unit || 'Qtl';
+                        const procured = getProcuredQuantity(req.id, reqUnit);
+                        const dispatched = getDispatchedQuantity(req.id, reqUnit);
+                        const waste = getWasteQuantity(req.id, reqUnit);
                         const available = procured - dispatched - waste;
                         const procPercent = req.required_quantity > 0 ? Math.min(100, (procured / req.required_quantity) * 100) : 0;
                         const dispPercent = req.required_quantity > 0 ? Math.min(100, (dispatched / req.required_quantity) * 100) : 0;
@@ -296,7 +312,7 @@ export default function AgentProfilePage() {
                                 <div className="text-[12px] font-semibold text-slate-500 flex items-center gap-1.5">
                                   Available: 
                                   <span className={`font-black ${available > 0 ? "text-indigo-600 bg-indigo-50 px-1.5 rounded" : "text-slate-700"}`}>
-                                    {available > 0 ? available : 0} {req.unit}
+                                    {available > 0 ? available.toFixed(2) : 0} {req.unit}
                                   </span>
                                 </div>
                               </div>
@@ -324,6 +340,18 @@ export default function AgentProfilePage() {
                                 </button>
                                 <button title="View Dispatches" onClick={() => { setSelectedReq(req); setIsViewDispatchesModalOpen(true); }} className="w-9 h-9 bg-white hover:bg-slate-800 text-slate-600 hover:text-white border border-slate-200 hover:border-slate-800 rounded-xl flex items-center justify-center transition-all shadow-sm">
                                   <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
+                                </button>
+                                <button title="Delete Order" onClick={async () => {
+                                  if (confirm(`Are you sure you want to delete order ${req.id.substring(0,5)}?`)) {
+                                    if (procured > 0 || dispatched > 0) {
+                                      alert("Cannot delete an order that already has active purchases or dispatches linked to it.");
+                                      return;
+                                    }
+                                    await deleteAgentRequirement(req.id);
+                                    alert("Order deleted successfully.");
+                                  }
+                                }} className="w-9 h-9 bg-rose-50 hover:bg-rose-500 text-rose-600 hover:text-white rounded-xl flex items-center justify-center transition-all shadow-sm border border-rose-100 hover:border-rose-600 ml-1">
+                                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>
                                 </button>
                               </div>
                             </td>

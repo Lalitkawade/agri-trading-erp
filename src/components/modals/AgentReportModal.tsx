@@ -15,7 +15,37 @@ export default function AgentReportModal({ isOpen, onClose, agentId }: AgentRepo
   if (!agent) return null;
 
   // Gather Agent Data
+  // `transactions` contains all ledger entries loaded globally.
   const agentTxns = transactions.filter(t => t.entity_id === agent.id);
+  
+  // Sort chronologically (oldest first) to calculate running balance
+  const sortedTxns = [...agentTxns].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+  
+  let runningBalance = 0;
+  const statementRows = sortedTxns.map(txn => {
+    const amtStr = txn.amount.toString().replace(/[^0-9.]/g, '');
+    const amt = Number(amtStr) || 0;
+    
+    let dr = 0;
+    let cr = 0;
+    
+    // In our system: Sale (Dispatch to Agent) means Agent owes us (Debit).
+    // Payment / Advance means Agent paid us (Credit).
+    if (txn.type === "Sale") {
+      dr = amt;
+      runningBalance -= amt; // Negative means Debit (Agent owes us)
+    } else {
+      cr = amt;
+      runningBalance += amt; // Positive means Credit (Advance)
+    }
+    
+    return {
+      ...txn,
+      dr,
+      cr,
+      balance: runningBalance
+    };
+  });
   
   const agentReqs = agentRequirements.filter(r => r.agent_id === agentId);
   
@@ -100,40 +130,49 @@ export default function AgentReportModal({ isOpen, onClose, agentId }: AgentRepo
 
             {/* Ledger Transactions */}
             <div>
-              <h3 className="text-lg font-bold text-slate-800 mb-4 uppercase tracking-wider border-b border-slate-200 pb-2">Recent Transactions</h3>
-              {agentTxns.length === 0 ? (
+              <h3 className="text-lg font-bold text-slate-800 mb-4 uppercase tracking-wider border-b border-slate-200 pb-2">Account Statement</h3>
+              {statementRows.length === 0 ? (
                 <p className="text-slate-500 italic py-4">No transactions found.</p>
               ) : (
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-300">
-                      <th className="py-3 px-2 text-xs font-bold text-slate-500 uppercase tracking-wider">Date</th>
-                      <th className="py-3 px-2 text-xs font-bold text-slate-500 uppercase tracking-wider">Type</th>
-                      <th className="py-3 px-2 text-xs font-bold text-slate-500 uppercase tracking-wider">Description</th>
-                      <th className="py-3 px-2 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {agentTxns.map((txn, idx) => (
-                      <tr key={idx} className="border-b border-slate-100">
-                        <td className="py-3 px-2 text-sm font-medium text-slate-800">
-                          {new Date(txn.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
-                        </td>
-                        <td className="py-3 px-2">
-                          <span className="text-xs font-bold px-2 py-1 rounded bg-slate-100 text-slate-600 uppercase tracking-wider">
-                            {txn.type}
-                          </span>
-                        </td>
-                        <td className="py-3 px-2 text-sm text-slate-600">
-                          {txn.type === "Sale" ? "Procurement against Req" : (txn as any).description || "Account Transaction"}
-                        </td>
-                        <td className="py-3 px-2 text-sm font-bold text-slate-900 text-right">
-                          {txn.amount}
-                        </td>
+                <div className="border border-slate-200 rounded-xl overflow-hidden">
+                  <table className="w-full text-left border-collapse">
+                    <thead className="bg-slate-50 border-b border-slate-200">
+                      <tr>
+                        <th className="py-3 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Date</th>
+                        <th className="py-3 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Particulars</th>
+                        <th className="py-3 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">Debit (Dr)</th>
+                        <th className="py-3 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">Credit (Cr)</th>
+                        <th className="py-3 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">Balance</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 bg-white">
+                      {statementRows.map((txn, idx) => {
+                        const balAbs = Math.abs(txn.balance);
+                        const balType = txn.balance < 0 ? "Dr" : txn.balance > 0 ? "Cr" : "";
+                        return (
+                          <tr key={idx} className="hover:bg-slate-50 transition-colors">
+                            <td className="py-3 px-4 text-sm font-medium text-slate-800 whitespace-nowrap">
+                              {new Date(txn.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                            </td>
+                            <td className="py-3 px-4 text-sm text-slate-600">
+                              <span className="font-bold text-slate-700 mr-2">{txn.type}</span>
+                              {txn.type === "Sale" ? "Procurement against Req" : (txn as any).description || "Account Transaction"}
+                            </td>
+                            <td className="py-3 px-4 text-sm font-bold text-slate-800 text-right">
+                              {txn.dr > 0 ? `₹ ${txn.dr.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "-"}
+                            </td>
+                            <td className="py-3 px-4 text-sm font-bold text-emerald-600 text-right">
+                              {txn.cr > 0 ? `₹ ${txn.cr.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "-"}
+                            </td>
+                            <td className="py-3 px-4 text-sm font-bold text-slate-900 text-right">
+                              {`₹ ${balAbs.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${balType}`}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </div>
             

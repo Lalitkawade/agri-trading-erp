@@ -10,7 +10,7 @@ interface ViewDispatchesModalProps {
 }
 
 export default function ViewDispatchesModal({ isOpen, onClose, requirement }: ViewDispatchesModalProps) {
-  const { agents, agentDispatches } = useStore();
+  const { agents, agentDispatches, deleteAgentDispatch } = useStore();
   const [printDispatchId, setPrintDispatchId] = useState<string | null>(null);
   
   if (!requirement) return null;
@@ -107,13 +107,25 @@ export default function ViewDispatchesModal({ isOpen, onClose, requirement }: Vi
                       <td className="px-4 py-3 text-sm text-slate-700">{dispatch.driver_name || '-'}</td>
                       <td className="px-4 py-3 text-sm font-bold text-slate-900 text-right">{dispatch.quantity}</td>
                       <td className="px-4 py-3 text-sm text-slate-700 text-right">₹ {dispatch.freight_cost.toLocaleString()}</td>
-                      <td className="px-4 py-3 text-center">
+                      <td className="px-4 py-3 text-center flex justify-center items-center gap-2">
                         <button
                           onClick={() => setPrintDispatchId(dispatch.id)}
                           className="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors tooltip"
                           title="Print Challan"
                         >
                           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+                        </button>
+                        <button
+                          onClick={async () => {
+                            if (confirm(`Are you sure you want to delete this dispatch?`)) {
+                              await deleteAgentDispatch(dispatch.id);
+                              alert("Dispatch deleted successfully.");
+                            }
+                          }}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors tooltip"
+                          title="Delete Dispatch"
+                        >
+                          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>
                         </button>
                       </td>
                     </tr>

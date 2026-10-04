@@ -12,7 +12,7 @@ export default function RecordPaymentModal({ isOpen, onClose, agentId }: RecordP
   const { recordAgentPayment, agents } = useStore();
   const agent = agents.find((a) => a.id === agentId);
 
-  const [type, setType] = useState<"Advance" | "Payment">("Advance");
+  const [type, setType] = useState<"Advance" | "Payment" | "Settlement">("Advance");
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
   const [amount, setAmount] = useState("");
   const [mode, setMode] = useState("Bank Transfer");
@@ -23,8 +23,8 @@ export default function RecordPaymentModal({ isOpen, onClose, agentId }: RecordP
   useEffect(() => {
     if (isOpen && agent) {
       if (agent.balance > 0) {
-        setType("Advance");
-        setAmount("");
+        setType("Settlement");
+        setAmount(Math.abs(agent.balance).toString());
       } else if (agent.balance < 0) {
         setType("Payment");
         setAmount(Math.abs(agent.balance).toString());
@@ -53,9 +53,13 @@ export default function RecordPaymentModal({ isOpen, onClose, agentId }: RecordP
     onClose();
   };
 
-  const handleTypeChange = (newType: "Advance" | "Payment") => {
+  const handleTypeChange = (newType: "Advance" | "Payment" | "Settlement") => {
     setType(newType);
     if (newType === "Payment" && agent.balance < 0) {
+      // Auto-populate when agent owes us and pays us
+      setAmount(Math.abs(agent.balance).toString());
+    } else if (newType === "Settlement" && agent.balance > 0) {
+      // Auto-populate when we owe the agent and are settling
       setAmount(Math.abs(agent.balance).toString());
     } else {
       setAmount("");
@@ -95,10 +99,11 @@ export default function RecordPaymentModal({ isOpen, onClose, agentId }: RecordP
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Payment Type</label>
               <CustomDropdown
                 value={type}
-                onChange={(val) => handleTypeChange(val as "Advance" | "Payment")}
+                onChange={(val) => handleTypeChange(val as "Advance" | "Payment" | "Settlement")}
                 options={[
                   { value: "Advance", label: "Advance Received" },
-                  { value: "Payment", label: "Settlement Received" }
+                  { value: "Payment", label: "Settlement Received" },
+                  { value: "Settlement", label: "Settlement Paid / Refund" }
                 ]}
               />
             </div>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { supabase } from "@/utils/supabase/client";
 import { useStore } from "@/store/StoreContext";
 import NewPurchaseModal from "@/components/modals/NewPurchaseModal";
+import EditPurchaseModal from "@/components/modals/EditPurchaseModal";
 
 type TabType = "Purchases";
 
@@ -20,6 +21,11 @@ export default function TransactionsPage() {
   const [showBill, setShowBill] = useState(false);
   const [showSettleModal, setShowSettleModal] = useState(false);
   const [selectedPurchase, setSelectedPurchase] = useState<any>(null);
+  
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [selectedRawPurchase, setSelectedRawPurchase] = useState<any>(null);
+
+  const { deletePurchase } = useStore();
 
   const currentMonthStr = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
   const [selectedMonth, setSelectedMonth] = useState(currentMonthStr);
@@ -58,8 +64,8 @@ export default function TransactionsPage() {
   const purchases = useMemo(() => {
     return (pData || []).map(p => {
       const grossAmt = p.total_amount || 0;
-      const hamali = grossAmt * 0.0173;
-      const tolai = grossAmt * 0.0074;
+      const hamali = p.hamali !== undefined ? p.hamali : (p.gross_weight * 0.07 * (p.unit_price || 0));
+      const tolai = p.tolai !== undefined ? p.tolai : (p.gross_weight * 0.03 * (p.unit_price || 0));
       const netAmount = grossAmt - hamali - tolai;
 
       return {
@@ -73,6 +79,8 @@ export default function TransactionsPage() {
         waste: p.expected_waste,
         rate: p.unit_price || 0,
         amount: grossAmt,
+        hamali: hamali,
+        tolai: tolai,
         netAmount: netAmount,
         netPayable: p.net_payable !== undefined ? p.net_payable : netAmount
       };
@@ -203,6 +211,32 @@ export default function TransactionsPage() {
                       >
                         View
                       </button>
+                      <button
+                        onClick={() => {
+                          const raw = pData?.find(p => p.receipt_no === purchase.id);
+                          if (raw) {
+                            setSelectedRawPurchase(raw);
+                            setIsEditModalOpen(true);
+                          }
+                        }}
+                        className="bg-white border border-slate-200 hover:bg-blue-50 text-blue-600 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg transition-colors shadow-sm"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        onClick={async () => {
+                          if (confirm(`Are you sure you want to delete purchase ${purchase.id}? This will also delete related ledger entries.`)) {
+                            const raw = pData?.find(p => p.receipt_no === purchase.id);
+                            if (raw) {
+                              await deletePurchase(raw.id);
+                              alert("Purchase deleted successfully.");
+                            }
+                          }
+                        }}
+                        className="bg-white border border-slate-200 hover:bg-red-50 text-red-600 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg transition-colors shadow-sm"
+                      >
+                        Delete
+                      </button>
                     </div>
                   </td>
                 </tr>
@@ -243,21 +277,11 @@ export default function TransactionsPage() {
 
               {/* Document */}
               <div className="w-full flex bg-gray-300 p-4 sm:p-8 rounded-b-xl print:bg-white print:p-0 print:rounded-none overflow-x-auto">
-                <div className="w-[14cm] shrink-0 mx-auto bg-white shadow-2xl print:shadow-none min-h-[20cm] relative flex flex-col">
-                  {/* Outer Border wrapper for A5 proportion */}
-                  <div className="m-3 border-[3px] border-double border-black p-4 h-[calc(100%-1.5rem)] flex flex-col bg-[url('/Images/dtc-logo-faded.png')] bg-center bg-no-repeat bg-contain">
-                    
-                    {/* Header */}
-                    <div className="text-right text-xs font-bold mb-1 border-b border-gray-400 pb-1">
-                      मोबा. 9822312345
-                    </div>
-                    
-                    {/* Original / Duplicate Tag */}
-                    <div className="absolute top-8 right-8 border-2 border-black text-black font-bold px-2 py-0.5 text-[10px] uppercase tracking-widest transform rotate-12 bg-white opacity-80 print:opacity-100">
-                      प्रत (Original)
-                    </div>
+                <div className="flex flex-col gap-4 print:gap-0 w-fit shrink-0 items-center mx-auto">
 
-                    {/* Shop Info */}
+                  {/* Original Copy */}
+                  <div className="bg-white shadow-2xl print:shadow-none shrink-0 p-4 border-2 border-black w-[195mm] h-[135mm] relative text-black flex flex-col">
+                    <div className="absolute top-1 right-2 text-[10px] font-bold border border-black px-1.5 py-0.5 rounded uppercase bg-slate-100">शेतकरी प्रत (Original)</div>
                     <div className="font-sans text-xs flex-grow flex flex-col mt-3">
                       <div className="text-center border-b-2 border-black pb-2 mb-2 flex items-center justify-between">
                         <div className="w-[60px] h-[60px] shrink-0 ml-2">
@@ -271,13 +295,11 @@ export default function TransactionsPage() {
                         <div className="w-[60px] shrink-0 mr-2"></div>
                       </div>
 
-                      {/* Receipt Info */}
                       <div className="flex justify-between font-bold text-[11px] mb-2 px-1">
                         <span>पावती क्र. (Receipt No): {selectedPurchase.id}</span>
                         <span>दिनांक (Date): {selectedPurchase.date}</span>
                       </div>
 
-                      {/* Farmer Info */}
                       <div className="border-2 border-black p-2 mb-3 text-xs bg-slate-50">
                         <div className="grid grid-cols-2 gap-2 mb-1">
                           <p><span className="font-bold">शेतकरी (Farmer):</span> {selectedPurchase.farmer}</p>
@@ -289,7 +311,6 @@ export default function TransactionsPage() {
                         </div>
                       </div>
 
-                      {/* Calculation Table */}
                       <table className="w-full border-collapse border-2 border-black text-xs font-bold mb-3">
                         <thead>
                           <tr className="border-b-2 border-black bg-slate-200">
@@ -298,14 +319,12 @@ export default function TransactionsPage() {
                           </tr>
                         </thead>
                         <tbody>
-                          {/* Gross Amount */}
                           <tr className="border-b-2 border-black bg-green-50">
                             <td className="border-r-2 border-black p-1.5 text-base">एकूण रक्कम (Gross Amount)</td>
                             <td className="p-1.5 text-right text-base">₹ {selectedPurchase.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                           </tr>
 
-                          {/* Deductions Header */}
-                          {(selectedPurchase.amount * 0.0173 > 0 || selectedPurchase.amount * 0.0074 > 0) && (
+                          {(selectedPurchase.hamali > 0 || selectedPurchase.tolai > 0) && (
                             <tr>
                               <td className="border-r-2 border-black p-1 border-b border-black bg-slate-100 text-center" colSpan={2}>
                                 कपाती (Deductions)
@@ -313,31 +332,40 @@ export default function TransactionsPage() {
                             </tr>
                           )}
 
-                          {/* Hamali */}
-                          {selectedPurchase.amount * 0.0173 > 0 && (
+                          {selectedPurchase.hamali > 0 && (
                             <tr className="border-b border-gray-400 border-dashed">
                               <td className="border-r-2 border-black p-1.5 pl-4">हमाली (Hamali)</td>
-                              <td className="p-1.5 text-right text-red-700">- ₹ {(selectedPurchase.amount * 0.0173).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                              <td className="p-1.5 text-right text-red-700">- ₹ {selectedPurchase.hamali.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                             </tr>
                           )}
 
-                          {/* Tolai */}
-                          {selectedPurchase.amount * 0.0074 > 0 && (
+                          {selectedPurchase.tolai > 0 && (
                             <tr className="border-b-2 border-black">
                               <td className="border-r-2 border-black p-1.5 pl-4">तोलाई (Tolai )</td>
-                              <td className="p-1.5 text-right text-red-700">- ₹ {(selectedPurchase.amount * 0.0074).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                              <td className="p-1.5 text-right text-red-700">- ₹ {selectedPurchase.tolai.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                             </tr>
                           )}
 
-                          {/* Net Payable */}
                           <tr className="border-b-2 border-black bg-blue-50 text-sm">
                             <td className="border-r-2 border-black p-2 font-black text-right text-blue-900">निव्वळ देय रक्कम (Net Payable):</td>
-                            <td className="p-2 text-right font-black text-blue-900">₹ {(selectedPurchase.amount - (selectedPurchase.amount * 0.0173) - (selectedPurchase.amount * 0.0074)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                            <td className="p-2 text-right font-black text-blue-900">₹ {selectedPurchase.netAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                           </tr>
+                          
+                          {(selectedPurchase.netAmount > selectedPurchase.netPayable) && (
+                            <tr className="border-b border-gray-400 border-dashed bg-green-50">
+                              <td className="border-r-2 border-black p-1.5 font-bold text-right text-green-800">उचल कपात / दिलेली रक्कम (Deducted/Paid):</td>
+                              <td className="p-1.5 text-right font-bold text-green-800">₹ {(selectedPurchase.netAmount - selectedPurchase.netPayable).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                            </tr>
+                          )}
+
+                          <tr className="bg-rose-50">
+                            <td className="border-r-2 border-black p-1.5 font-bold text-right text-rose-800">उर्वरित रक्कम (Remaining):</td>
+                            <td className="p-1.5 text-right font-bold text-rose-800">₹ {selectedPurchase.netPayable.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                          </tr>
+
                         </tbody>
                       </table>
 
-                      {/* Signatures */}
                       <div className="mt-auto flex justify-between text-[11px] font-bold pt-6 shrink-0 px-2">
                         <div className="text-center w-32 border-t-2 border-black pt-1">
                           शेतकऱ्याची सही<br />(Farmer Sign)
@@ -348,6 +376,110 @@ export default function TransactionsPage() {
                       </div>
                     </div>
                   </div>
+
+                  {/* Separation Line */}
+                  <div className="w-full flex items-center justify-center my-1 print:my-0 text-black font-bold text-[10px]">
+                    <span className="px-2">✂ - - - - - - - - - - - - - - - - - - - - - - - - - - - - ✂</span>
+                  </div>
+
+                  {/* Duplicate Copy */}
+                  <div className="bg-white shadow-2xl print:shadow-none shrink-0 p-4 border-2 border-black w-[195mm] h-[135mm] relative text-black flex flex-col font-sans">
+                    <div className="absolute top-1 right-2 text-[10px] font-bold border border-black px-1.5 py-0.5 rounded uppercase bg-slate-100">कार्यालयीन प्रत (For Office)</div>
+                    <div className="font-sans text-xs flex-grow flex flex-col mt-3">
+                      <div className="text-center border-b-2 border-black pb-2 mb-2 flex items-center justify-between">
+                        <div className="w-[60px] h-[60px] shrink-0 ml-2">
+                          <img src="/Images/dtc-logo.jpeg" alt="Logo" className="w-full h-full object-contain grayscale" />
+                        </div>
+                        <div className="flex-1">
+                          <p className="text-[10px] font-bold mb-1">|| श्री ||</p>
+                          <h2 className="text-xl font-bold">दुर्वालक्ष्मी ट्रेडिंग कंपनी</h2>
+                          <p className="text-xs font-semibold">शेतमाल खरेदी पावती / पट्टी</p>
+                        </div>
+                        <div className="w-[60px] shrink-0 mr-2"></div>
+                      </div>
+
+                      <div className="flex justify-between font-bold text-[11px] mb-2 px-1">
+                        <span>पावती क्र. (Receipt No): {selectedPurchase.id}</span>
+                        <span>दिनांक (Date): {selectedPurchase.date}</span>
+                      </div>
+
+                      <div className="border-2 border-black p-2 mb-3 text-xs bg-slate-50">
+                        <div className="grid grid-cols-2 gap-2 mb-1">
+                          <p><span className="font-bold">शेतकरी (Farmer):</span> {selectedPurchase.farmer}</p>
+                          <p><span className="font-bold">शेतमालाचा प्रकार (Crop):</span> {selectedPurchase.commodity}</p>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <p><span className="font-bold">एकूण वजन (Weight):</span> {selectedPurchase.gross.toLocaleString()} {selectedPurchase.unit || 'Kgs'}</p>
+                          <p><span className="font-bold">दर (Rate):</span> ₹ {selectedPurchase.rate} / {selectedPurchase.unit || 'Kgs'}</p>
+                        </div>
+                      </div>
+
+                      <table className="w-full border-collapse border-2 border-black text-xs font-bold mb-3">
+                        <thead>
+                          <tr className="border-b-2 border-black bg-slate-200">
+                            <th className="border-r-2 border-black p-1.5 text-left">तपशील (Particulars)</th>
+                            <th className="p-1.5 text-right w-1/3">रक्कम (Amount)</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr className="border-b-2 border-black bg-green-50">
+                            <td className="border-r-2 border-black p-1.5 text-base">एकूण रक्कम (Gross Amount)</td>
+                            <td className="p-1.5 text-right text-base">₹ {selectedPurchase.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                          </tr>
+
+                          {(selectedPurchase.hamali > 0 || selectedPurchase.tolai > 0) && (
+                            <tr>
+                              <td className="border-r-2 border-black p-1 border-b border-black bg-slate-100 text-center" colSpan={2}>
+                                कपाती (Deductions)
+                              </td>
+                            </tr>
+                          )}
+
+                          {selectedPurchase.hamali > 0 && (
+                            <tr className="border-b border-gray-400 border-dashed">
+                              <td className="border-r-2 border-black p-1.5 pl-4">हमाली (Hamali)</td>
+                              <td className="p-1.5 text-right text-red-700">- ₹ {selectedPurchase.hamali.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                            </tr>
+                          )}
+
+                          {selectedPurchase.tolai > 0 && (
+                            <tr className="border-b-2 border-black">
+                              <td className="border-r-2 border-black p-1.5 pl-4">तोलाई (Tolai )</td>
+                              <td className="p-1.5 text-right text-red-700">- ₹ {selectedPurchase.tolai.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                            </tr>
+                          )}
+
+                          <tr className="border-b-2 border-black bg-blue-50 text-sm">
+                            <td className="border-r-2 border-black p-2 font-black text-right text-blue-900">निव्वळ देय रक्कम (Net Payable):</td>
+                            <td className="p-2 text-right font-black text-blue-900">₹ {selectedPurchase.netAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                          </tr>
+                          
+                          {(selectedPurchase.netAmount > selectedPurchase.netPayable) && (
+                            <tr className="border-b border-gray-400 border-dashed bg-green-50">
+                              <td className="border-r-2 border-black p-1.5 font-bold text-right text-green-800">उचल कपात / दिलेली रक्कम (Deducted/Paid):</td>
+                              <td className="p-1.5 text-right font-bold text-green-800">₹ {(selectedPurchase.netAmount - selectedPurchase.netPayable).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                            </tr>
+                          )}
+
+                          <tr className="bg-rose-50">
+                            <td className="border-r-2 border-black p-1.5 font-bold text-right text-rose-800">उर्वरित रक्कम (Remaining):</td>
+                            <td className="p-1.5 text-right font-bold text-rose-800">₹ {selectedPurchase.netPayable.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                          </tr>
+
+                        </tbody>
+                      </table>
+
+                      <div className="mt-auto flex justify-between text-[11px] font-bold pt-6 shrink-0 px-2">
+                        <div className="text-center w-32 border-t-2 border-black pt-1">
+                          शेतकऱ्याची सही<br />(Farmer Sign)
+                        </div>
+                        <div className="text-center w-32 border-t-2 border-black pt-1">
+                          व्यापाऱ्याची सही<br />(Auth. Signatory)
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  
                 </div>
               </div>
             </div>
@@ -357,6 +489,7 @@ export default function TransactionsPage() {
       
       {/* Add modals */}
       <NewPurchaseModal isOpen={isPurchaseModalOpen} onClose={() => setIsPurchaseModalOpen(false)} />
+      <EditPurchaseModal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} rawPurchase={selectedRawPurchase} />
     </div>
   );
 }

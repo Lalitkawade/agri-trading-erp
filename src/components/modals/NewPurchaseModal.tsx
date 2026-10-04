@@ -26,7 +26,7 @@ export default function NewPurchaseModal({ isOpen, onClose }: NewPurchaseModalPr
   const { farmers, addFarmer, commodities, addTransaction, updateFarmerBalance, updateAgentBalance, addPurchase, agentRequirements, agents, purchases } = useStore();
   const [grossWeight, setGrossWeight] = useState<number | "">("");
   const [unitPrice, setUnitPrice] = useState<number | "">("");
-  const [unit, setUnit] = useState("Qtl");
+  const [unit, setUnit] = useState("Kg");
 
   const [commodity, setCommodity] = useState<string>("");
   const [agentRequirementId, setAgentRequirementId] = useState<string>("");
@@ -43,7 +43,7 @@ export default function NewPurchaseModal({ isOpen, onClose }: NewPurchaseModalPr
     setSelectedFarmerId("");
     setGrossWeight("");
     setUnitPrice("");
-    setUnit("Qtl");
+    setUnit("Kg");
 
     setCommodity("");
     setAgentRequirementId("");
@@ -58,8 +58,8 @@ export default function NewPurchaseModal({ isOpen, onClose }: NewPurchaseModalPr
   const expectedWasteWeight = gWeight * (wPercent / 100);
   const totalAmount = gWeight * uPrice; // Waste is not deducted from purchase payment
 
-  const hamaliDeduction = totalAmount * 0.0173;
-  const commissionDeduction = totalAmount * 0.0074;
+  const hamaliDeduction = (gWeight * 0.07) * uPrice;
+  const commissionDeduction = (gWeight * 0.03) * uPrice;
   const totalDeductions = hamaliDeduction + commissionDeduction;
   const amountAfterCharges = totalAmount - totalDeductions;
 
@@ -143,10 +143,10 @@ export default function NewPurchaseModal({ isOpen, onClose }: NewPurchaseModalPr
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="New Purchase Entry" maxWidth="max-w-4xl">
-      <div className="p-6 bg-white space-y-6 -m-6">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="p-4 bg-white space-y-4 -m-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* Section 1: Farmer & Location */}
-          <div className="bg-slate-50 border border-slate-200 rounded-xl p-5">
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
             <div className="flex justify-between items-center mb-4">
               <h2 className="text-sm font-bold text-slate-800 flex items-center gap-2">
                 Farmer & Location
@@ -174,8 +174,8 @@ export default function NewPurchaseModal({ isOpen, onClose }: NewPurchaseModalPr
           </div>
 
           {/* Section 2: Commodity & Agent Link */}
-          <div className="bg-slate-50 border border-slate-200 rounded-xl p-5">
-            <h2 className="text-sm font-bold text-slate-800 mb-4 flex items-center gap-2">
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
+            <h2 className="text-sm font-bold text-slate-800 mb-3 flex items-center gap-2">
               Item & Requirement
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -230,7 +230,7 @@ export default function NewPurchaseModal({ isOpen, onClose }: NewPurchaseModalPr
               const willProcure = normalizeWeight(Number(grossWeight) || 0, unit, reqUnit);
               const newRemaining = Math.max(0, remaining - willProcure);
               return (
-                <div className="mt-4 bg-white border border-slate-200 rounded-lg p-3 flex flex-col gap-1.5 shadow-sm">
+                <div className="mt-3 bg-white border border-slate-200 rounded-lg p-2 flex flex-col gap-1.5 shadow-sm">
                   <div className="flex justify-between items-center text-xs">
                     <span className="text-slate-600 font-medium">Order Target: {req.required_quantity} {reqUnit}</span>
                     <span className="text-blue-600 font-bold">Pending: {remaining.toFixed(2)} {reqUnit}</span>
@@ -251,8 +251,8 @@ export default function NewPurchaseModal({ isOpen, onClose }: NewPurchaseModalPr
         </div>
 
         {/* Section 3: Weights & Pricing */}
-        <div className="bg-slate-50 border border-slate-200 rounded-xl p-5">
-          <h2 className="text-sm font-bold text-slate-800 mb-4 flex items-center gap-2">
+        <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
+          <h2 className="text-sm font-bold text-slate-800 mb-3 flex items-center gap-2">
             Purchase Details & Charges
           </h2>
           <div className="grid grid-cols-2 gap-4 mb-4">
@@ -268,17 +268,8 @@ export default function NewPurchaseModal({ isOpen, onClose }: NewPurchaseModalPr
                   placeholder="0"
                   className="w-full bg-transparent text-slate-900 rounded-l-lg px-3 py-2 text-sm outline-none"
                 />
-                <div className="w-24 border-l border-slate-200 shrink-0">
-                  <CustomDropdown
-                    value={unit}
-                    onChange={setUnit}
-                    className="border-none rounded-none rounded-r-lg [&>div]:border-none [&>div]:bg-slate-50 [&>div]:font-semibold"
-                    options={[
-                      { value: "Kg", label: "Kg" },
-                      { value: "Qtl", label: "Qtl" },
-                      { value: "Tonn", label: "Tonn" }
-                    ]}
-                  />
+                <div className="w-16 border-l border-slate-200 shrink-0 bg-slate-50 flex items-center justify-center font-semibold text-slate-700 rounded-r-lg">
+                  Kg
                 </div>
               </div>
             </div>
@@ -293,7 +284,7 @@ export default function NewPurchaseModal({ isOpen, onClose }: NewPurchaseModalPr
               />
             </div>
           </div>
-          <div className="mt-4 pt-4 border-t border-slate-200">
+          <div className="mt-3 pt-3 border-t border-slate-200">
             <label className="block text-xs font-semibold text-slate-700 mb-2">Payment Options</label>
             <div className="flex flex-wrap gap-3">
               <button
@@ -329,7 +320,7 @@ export default function NewPurchaseModal({ isOpen, onClose }: NewPurchaseModalPr
         </div>
 
         {/* Section 4: Totals & Submission */}
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center bg-slate-900 rounded-xl p-4 text-white gap-4">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center bg-slate-900 rounded-xl p-3 text-white gap-3">
           <div className="flex flex-col sm:flex-row gap-3 sm:gap-6 w-full md:w-auto">
             <div>
               <span className="block text-[10px] font-bold text-slate-400 mb-0.5">Gross Total</span>

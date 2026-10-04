@@ -41,12 +41,23 @@ export default function DispatchOrderModal({ isOpen, onClose, requirement, avail
   const commData = commodities.find((c: any) => c.name === requirement.commodity);
   const reqUnit = commData ? commData.unit : 'Qtl';
 
+  const normalizeWeight = (weight: number, fromUnit: string, toUnit: string) => {
+    if (!weight) return 0;
+    if (fromUnit === toUnit) return weight;
+    let weightInKg = weight;
+    if (fromUnit === 'Qtl' || fromUnit === 'Quintal') weightInKg = weight * 100;
+    if (fromUnit === 'Tonn' || fromUnit === 'Ton') weightInKg = weight * 1000;
+  
+    if (toUnit === 'Qtl' || toUnit === 'Quintal') return weightInKg / 100;
+    if (toUnit === 'Tonn' || toUnit === 'Ton') return weightInKg / 1000;
+    return weightInKg;
+  };
+
   const reqPurchases = purchases.filter((p: any) => p.agent_requirement_id === requirement.id);
   const totalProcuredQty = reqPurchases.reduce((sum: number, p: any) => {
-    let wasteInUnit = Number(p.expected_waste) || 0;
-    if (reqUnit === 'Qtl' || reqUnit === 'Quintal') wasteInUnit /= 100;
-    else if (reqUnit === 'Tonn') wasteInUnit /= 1000;
-    return sum + (Number(p.gross_weight) || 0) - wasteInUnit;
+    let wasteInUnit = normalizeWeight(Number(p.expected_waste) || 0, 'Kg', reqUnit);
+    let grossInUnit = normalizeWeight(Number(p.gross_weight) || 0, p.unit || 'Qtl', reqUnit);
+    return sum + grossInUnit - wasteInUnit;
   }, 0);
   const totalCost = reqPurchases.reduce((sum: number, p: any) => sum + (Number(p.net_purchase_amount) || Number(p.total_amount) || 0), 0);
   const avgPurchaseRate = totalProcuredQty > 0 ? (totalCost / totalProcuredQty).toFixed(2) : "0.00";

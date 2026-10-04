@@ -292,7 +292,7 @@ export default function Dashboard() {
   const primaryStats: StatItem[] = [
     { 
       name: "Total Purchases", 
-      value: `₹ ${dashboardData.totalPurchases.toLocaleString()}`, 
+      value: `₹ ${dashboardData.totalPurchases.toLocaleString("en-IN", {maximumFractionDigits: 2})}`, 
       change: "--", 
       changeType: "neutral",
       icon: (
@@ -303,7 +303,7 @@ export default function Dashboard() {
     },
     { 
       name: "Total Sales", 
-      value: `₹ ${dashboardData.totalSales.toLocaleString()}`, 
+      value: `₹ ${dashboardData.totalSales.toLocaleString("en-IN", {maximumFractionDigits: 2})}`, 
       change: "--", 
       changeType: "neutral",
       icon: (
@@ -314,7 +314,7 @@ export default function Dashboard() {
     },
     { 
       name: "Total Expenses", 
-      value: `₹ ${dashboardData.totalExpenses.toLocaleString()}`, 
+      value: `₹ ${dashboardData.totalExpenses.toLocaleString("en-IN", {maximumFractionDigits: 2})}`, 
       change: "--", 
       changeType: "neutral",
       icon: (
@@ -325,7 +325,7 @@ export default function Dashboard() {
     },
     { 
       name: "Net Profit", 
-      value: `₹ ${dashboardData.netProfit.toLocaleString()}`, 
+      value: `₹ ${dashboardData.netProfit.toLocaleString("en-IN", {maximumFractionDigits: 2})}`, 
       change: "--", 
       changeType: "neutral",
       icon: (
@@ -339,7 +339,7 @@ export default function Dashboard() {
   const secondaryStats: StatItem[] = [
     { 
       name: "Farmers Payable", 
-      value: `₹ ${dashboardData.payable.toLocaleString()}`, 
+      value: `₹ ${dashboardData.payable.toLocaleString("en-IN", {maximumFractionDigits: 2})}`, 
       change: "--", 
       changeType: "neutral", 
       icon: (
@@ -350,7 +350,7 @@ export default function Dashboard() {
     }, 
     { 
       name: "Total Receivables", 
-      value: `₹ ${dashboardData.receivable.toLocaleString()}`, 
+      value: `₹ ${dashboardData.receivable.toLocaleString("en-IN", {maximumFractionDigits: 2})}`, 
       change: "--", 
       changeType: "neutral", 
       icon: (
@@ -569,8 +569,8 @@ export default function Dashboard() {
                 <div className="flex-1 min-w-0">
                   <p className="text-[10px] sm:text-[12px] font-bold text-slate-500 uppercase tracking-wider sm:mb-1 truncate">{stat.name}</p>
                   <div className="flex flex-col sm:gap-1 w-full min-w-0 mt-0.5 sm:mt-1">
-                    <div className="flex items-baseline gap-2 shrink-0">
-                      <span className="text-[15px] sm:text-[24px] lg:text-[26px] font-black text-[#0F172A] tracking-tight leading-none">{stat.value}</span>
+                    <div className="flex items-baseline gap-2 shrink-0 min-w-0">
+                      <span className="text-[14px] sm:text-[18px] lg:text-[20px] font-black text-[#0F172A] tracking-tight leading-none truncate w-full" title={stat.value}>{stat.value}</span>
                     </div>
                     
                     {/* Additional metrics */}
@@ -615,8 +615,8 @@ export default function Dashboard() {
                       <p className="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-0.5 truncate shrink-0">{stat.name}</p>
                       <div className="flex items-center gap-3 w-full min-h-0">
                         {stat.value && (
-                          <div className="flex flex-col shrink-0">
-                            <span className="text-[16px] sm:text-[20px] font-black text-[#0F172A] tracking-tight">{stat.value}</span>
+                          <div className="flex flex-col shrink-0 min-w-0 w-full max-w-[120px] sm:max-w-[150px]">
+                            <span className="text-[14px] sm:text-[18px] font-black text-[#0F172A] tracking-tight truncate w-full" title={stat.value}>{stat.value}</span>
                           </div>
                         )}
 

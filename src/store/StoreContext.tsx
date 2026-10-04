@@ -59,7 +59,7 @@ interface StoreState {
   addAgent: (agent: Omit<Agent, "id">) => Promise<Agent | undefined>;
   updateAgent: (agent: Agent) => Promise<void>;
   updateAgentBalance: (id: string, amountToAdd: number) => Promise<void>;
-  recordAgentPayment: (agentId: string, amount: number, type: "Advance" | "Payment", mode: string, referenceNo?: string, notes?: string, date?: string) => Promise<void>;
+  recordAgentPayment: (agentId: string, amount: number, type: "Advance" | "Payment" | "Settlement", mode: string, referenceNo?: string, notes?: string, date?: string) => Promise<void>;
   transactions: Transaction[];
   addTransaction: (tx: Omit<Transaction, "id"> & { display_id?: string }) => Promise<void>;
   expenses: Expense[];
@@ -72,14 +72,18 @@ interface StoreState {
 
   purchases: any[];
   addPurchase: (purchase: any) => void;
+  updatePurchase: (purchase: any) => Promise<void>;
+  deletePurchase: (id: string) => Promise<void>;
   sales: any[];
   addSale: (sale: any) => void;
   agentRequirements: any[];
   addAgentRequirement: (req: any) => Promise<void>;
   updateAgentRequirement: (req: any) => Promise<void>;
+  deleteAgentRequirement: (id: string) => Promise<void>;
   
   agentDispatches: any[];
   addAgentDispatch: (dispatch: any) => Promise<void>;
+  deleteAgentDispatch: (id: string) => Promise<void>;
 
   loading: boolean;
   isMobileMenuOpen: boolean;
@@ -366,12 +370,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const recordAgentPayment = async (agentId: string, amount: number, type: "Advance" | "Payment", mode: string, referenceNo?: string, notes?: string, date?: string) => {
+  const recordAgentPayment = async (agentId: string, amount: number, type: "Advance" | "Payment" | "Settlement", mode: string, referenceNo?: string, notes?: string, date?: string) => {
     const agent = agents.find(a => a.id === agentId);
     if (!agent) return;
     
-    // Determine balance adjustment. Advances/Payments increase balance (Agent pays us).
-    let balanceChange = amount;
+    // Determine balance adjustment. 
+    // Advance / Payment (Received) -> Agent pays us -> Increases balance (positive means they gave us advance).
+    // Settlement (Paid) -> We pay Agent -> Decreases balance.
+    let balanceChange = type === "Settlement" ? -Math.abs(amount) : Math.abs(amount);
     
     const newBalance = Number(agent.balance) + balanceChange;
     
@@ -400,6 +406,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     
     // Update local state
     setAgents(prev => prev.map(a => a.id === agentId ? { ...a, balance: newBalance } : a));
+    
+    // Add to local transactions so it reflects in the modal immediately
+    const newTx: Transaction = {
+      id: Math.random().toString(36).substr(2, 9),
+      type: type,
+      entity: agent.name,
+      entity_id: agentId,
+      amount: `₹ ${amount.toLocaleString()}`,
+      date: paymentEntry.date,
+      status: "Completed",
+      description: paymentEntry.description
+    };
+    setTransactions(prev => [newTx, ...prev]);
   };
 
 
@@ -501,6 +520,36 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setPurchases(prev => [purchase, ...prev]);
   };
 
+  const updatePurchase = async (purchase: any) => {
+    const { error } = await supabase.from("purchases").update(purchase).eq("id", purchase.id);
+    if (!error) {
+      setPurchases(prev => prev.map(p => p.id === purchase.id ? { ...p, ...purchase } : p));
+    } else {
+      console.error("Failed to update purchase:", error);
+    }
+  };
+
+  const deletePurchase = async (id: string) => {
+    // Find the purchase first
+    const purchase = purchases.find(p => p.id === id);
+    
+    // Delete from purchases
+    const { error: pError } = await supabase.from("purchases").delete().eq("id", id);
+    if (!pError) {
+      setPurchases(prev => prev.filter(p => p.id !== id));
+      // Delete associated ledger entries (Purchase & Payment)
+      await supabase.from("ledger_entries").delete().eq("reference_id", id);
+      setTransactions(prev => prev.filter(tx => tx.reference_id !== id));
+      
+      // Update farmer balance
+      if (purchase && purchase.farmer_id && purchase.net_payable) {
+         await updateFarmerBalance(purchase.farmer_id, -purchase.net_payable);
+      }
+    } else {
+      console.error("Failed to delete purchase:", pError);
+    }
+  };
+
   const addSale = (sale: any) => {
     setSales(prev => [sale, ...prev]);
   };
@@ -521,6 +570,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setAgentRequirements(prev => prev.map(r => r.id === req.id ? req : r));
     } else {
       console.error("Failed to update agent requirement", error);
+    }
+  };
+
+  const deleteAgentRequirement = async (id: string) => {
+    const { error } = await supabase.from("agent_requirements").delete().eq("id", id);
+    if (!error) {
+      setAgentRequirements(prev => prev.filter(r => r.id !== id));
+    } else {
+      console.error("Failed to delete agent requirement", error);
     }
   };
 
@@ -583,6 +641,28 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const deleteAgentDispatch = async (id: string) => {
+    const dispatch = agentDispatches.find(d => d.id === id);
+    if (!dispatch) return;
+
+    const { error } = await supabase.from("agent_dispatches").delete().eq("id", id);
+    if (!error) {
+      setAgentDispatches(prev => prev.filter(d => d.id !== id));
+      
+      // Reverse the ledger entry and update local transactions
+      await supabase.from("ledger_entries").delete().eq("reference_id", id);
+      setTransactions(prev => prev.filter(tx => tx.reference_id !== id));
+      
+      // Reverse the balance impact (we subtracted total_amount during dispatch, so add it back)
+      const req = agentRequirements.find((r: any) => r.id === dispatch.agent_requirement_id);
+      if (req && dispatch.total_amount > 0) {
+         await updateAgentBalance(req.agent_id, dispatch.total_amount);
+      }
+    } else {
+      console.error("Failed to delete dispatch:", error);
+    }
+  };
+
   return (
     <StoreContext.Provider value={{ farmers, addFarmer, updateFarmer, updateFarmerBalance, recordFarmerPayment, agents, addAgent, updateAgent, updateAgentBalance, recordAgentPayment, transactions, addTransaction, expenses, addExpense, deleteExpense,
         commodities,
@@ -592,13 +672,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
         purchases,
         addPurchase,
+        updatePurchase,
+        deletePurchase,
         sales,
         addSale,
         agentRequirements,
         addAgentRequirement,
         updateAgentRequirement,
+        deleteAgentRequirement,
         agentDispatches,
         addAgentDispatch,
+        deleteAgentDispatch,
         loading,
         isMobileMenuOpen,
         setIsMobileMenuOpen,
