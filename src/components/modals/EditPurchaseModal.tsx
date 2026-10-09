@@ -35,16 +35,16 @@ export default function EditPurchaseModal({ isOpen, onClose, rawPurchase }: Edit
     const totalAmount = gWeight * uPrice;
     
     // Using current UI deduction logic: 7% on weight for hamali, 3% on weight for tolai
-    const hamali = (gWeight * 0.07) * uPrice;
-    const tolai = (gWeight * 0.03) * uPrice;
+    const hamali = (gWeight * 0.07);
+    const tolai = (gWeight * 0.03);
     const amountAfterCharges = totalAmount - hamali - tolai;
     
     // Original values
     const origGrossWeight = rawPurchase.gross_weight || 0;
     const origUnitPrice = rawPurchase.unit_price || 0;
     const origTotalAmount = rawPurchase.total_amount || 0;
-    const origHamali = rawPurchase.hamali !== undefined ? rawPurchase.hamali : (origGrossWeight * 0.07) * origUnitPrice;
-    const origTolai = rawPurchase.tolai !== undefined ? rawPurchase.tolai : (origGrossWeight * 0.03) * origUnitPrice;
+    const origHamali = rawPurchase.hamali !== undefined ? rawPurchase.hamali : (origGrossWeight * 0.07);
+    const origTolai = rawPurchase.tolai !== undefined ? rawPurchase.tolai : (origGrossWeight * 0.03);
     const origAmountAfterCharges = origTotalAmount - origHamali - origTolai;
     
     // Difference in final net amount

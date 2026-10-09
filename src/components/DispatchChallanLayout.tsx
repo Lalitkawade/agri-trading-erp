@@ -22,6 +22,7 @@ interface DispatchChallanLayoutProps {
   licenseNo?: string;
   extraCharges?: {name: string, amount: number}[];
   agentCommission?: number;
+  singleCopy?: "ORIGINAL FOR BUYER" | "DUPLICATE FOR OFFICE";
 }
 
 export default function DispatchChallanLayout({
@@ -44,7 +45,8 @@ export default function DispatchChallanLayout({
   driverMobile,
   licenseNo,
   extraCharges = [],
-  agentCommission = 0
+  agentCommission = 0,
+  singleCopy
 }: DispatchChallanLayoutProps) {
   const formattedDate = new Date(date).toLocaleDateString("en-GB", { day: '2-digit', month: '2-digit', year: 'numeric' });
   const formattedFreight = (Number(freightCost) || 0).toFixed(2);
@@ -214,12 +216,18 @@ export default function DispatchChallanLayout({
 
   return (
     <div className="flex flex-col gap-12">
-      <InvoiceCopy type="ORIGINAL FOR BUYER" />
+      {(!singleCopy || singleCopy === "ORIGINAL FOR BUYER") && (
+        <InvoiceCopy type="ORIGINAL FOR BUYER" />
+      )}
       {/* Separation Line */}
-      <div className="w-full flex items-center justify-center my-0 text-black font-bold text-[9px] print:hidden">
-        <span className="px-2">✂ - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - ✂</span>
-      </div>
-      <InvoiceCopy type="DUPLICATE FOR OFFICE" />
+      {!singleCopy && (
+        <div className="w-full flex items-center justify-center my-0 text-black font-bold text-[9px] print:hidden">
+          <span className="px-2">✂ - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - ✂</span>
+        </div>
+      )}
+      {(!singleCopy || singleCopy === "DUPLICATE FOR OFFICE") && (
+        <InvoiceCopy type="DUPLICATE FOR OFFICE" />
+      )}
     </div>
   );
 }

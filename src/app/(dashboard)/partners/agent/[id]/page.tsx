@@ -17,7 +17,7 @@ export default function AgentProfilePage() {
   const params = useParams();
   const id = params?.id as string;
   
-  const { agents, agentRequirements, deleteAgentRequirement, purchases, agentDispatches, loading } = useStore();
+  const { agents, agentRequirements, deleteAgentRequirement, purchases, agentDispatches, commodities, loading } = useStore();
   const [ledgerEntries, setLedgerEntries] = useState<any[]>([]);
   const [loadingLedger, setLoadingLedger] = useState(true);
 
@@ -87,19 +87,19 @@ export default function AgentProfilePage() {
     return weightInKg;
   };
   
-  const getProcuredQuantity = (reqId: string, targetUnit: string = 'Qtl') => {
+  const getProcuredQuantity = (reqId: string, targetUnit: string = 'Kg') => {
     const linkedPurchases = purchases.filter((p: any) => p.agent_requirement_id === reqId);
-    return linkedPurchases.reduce((sum: number, p: any) => sum + normalizeWeight(p.gross_weight, p.unit || 'Qtl', targetUnit), 0);
+    return linkedPurchases.reduce((sum: number, p: any) => sum + normalizeWeight(p.gross_weight, p.unit || 'Kg', targetUnit), 0);
   };
 
-  const getDispatchedQuantity = (reqId: string, targetUnit: string = 'Qtl') => {
+  const getDispatchedQuantity = (reqId: string, targetUnit: string = 'Kg') => {
     const linkedDispatches = agentDispatches.filter((d: any) => d.agent_requirement_id === reqId);
     const req = agentRequirements.find((r:any) => r.id === reqId);
-    const reqUnit = req ? (req.unit || 'Qtl') : 'Qtl';
+    const reqUnit = req ? (req.unit || commodities?.find((c: any) => c.name === req.commodity)?.unit || 'Kg') : 'Kg';
     return linkedDispatches.reduce((sum: number, d: any) => sum + normalizeWeight(d.quantity, reqUnit, targetUnit), 0);
   };
 
-  const getWasteQuantity = (reqId: string, targetUnit: string = 'Qtl') => {
+  const getWasteQuantity = (reqId: string, targetUnit: string = 'Kg') => {
     const linkedDispatches = agentDispatches.filter((d: any) => d.agent_requirement_id === reqId);
     return linkedDispatches.reduce((sum: number, d: any) => sum + normalizeWeight(Number(d.waste_kg) || 0, 'Kg', targetUnit), 0);
   };
@@ -110,11 +110,11 @@ export default function AgentProfilePage() {
   let totalAvailableStock = 0;
 
   agentReqs.forEach((req: any) => {
-    // For aggregate metrics, converting to 'Qtl' to maintain standard unit
-    totalTarget += normalizeWeight(req.required_quantity, req.unit || 'Qtl', 'Qtl');
-    const procured = getProcuredQuantity(req.id, 'Qtl');
-    const dispatched = getDispatchedQuantity(req.id, 'Qtl');
-    const waste = getWasteQuantity(req.id, 'Qtl');
+    // For aggregate metrics, converting to 'Kg' to maintain standard unit
+    totalTarget += normalizeWeight(req.required_quantity, req.unit || commodities?.find((c: any) => c.name === req.commodity)?.unit || 'Kg', 'Kg');
+    const procured = getProcuredQuantity(req.id, 'Kg');
+    const dispatched = getDispatchedQuantity(req.id, 'Kg');
+    const waste = getWasteQuantity(req.id, 'Kg');
     
     totalProcured += procured;
     totalDispatched += dispatched;
@@ -194,7 +194,7 @@ export default function AgentProfilePage() {
           </div>
           <div className="relative">
             <div className="text-2xl font-black text-white">
-              {totalAvailableStock.toLocaleString()} <span className="text-xs text-indigo-200 font-bold ml-1">Qtl</span>
+              {totalAvailableStock.toLocaleString()} <span className="text-xs text-indigo-200 font-bold ml-1">Kg</span>
             </div>
             <div className="text-[11px] font-semibold text-indigo-200 mt-1">Aggregated across active orders</div>
           </div>
@@ -210,9 +210,9 @@ export default function AgentProfilePage() {
           </div>
           <div className="relative">
             <div className="text-2xl font-black text-slate-800">
-              {totalProcured.toLocaleString()}
+              {totalProcured.toLocaleString()} <span className="text-xs text-slate-400 font-bold ml-1">Kg</span>
             </div>
-            <div className="text-[11px] font-bold text-slate-400 mt-1">Overall Target: <span className="text-slate-600">{totalTarget.toLocaleString()}</span></div>
+            <div className="text-[11px] font-bold text-slate-400 mt-1">Overall Target: <span className="text-slate-600">{totalTarget.toLocaleString()} Kg</span></div>
           </div>
         </div>
 
@@ -226,7 +226,7 @@ export default function AgentProfilePage() {
           </div>
           <div className="relative">
             <div className="text-2xl font-black text-slate-800">
-              {totalDispatched.toLocaleString()}
+              {totalDispatched.toLocaleString()} <span className="text-xs text-slate-400 font-bold ml-1">Kg</span>
             </div>
             <div className="text-[11px] font-bold text-slate-400 mt-1">Delivered to {agent.name}</div>
           </div>
@@ -268,7 +268,7 @@ export default function AgentProfilePage() {
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {agentReqs.map((req: any) => {
-                        const reqUnit = req.unit || 'Qtl';
+                        const reqUnit = req.unit || commodities?.find((c: any) => c.name === req.commodity)?.unit || 'Qtl';
                         const procured = getProcuredQuantity(req.id, reqUnit);
                         const dispatched = getDispatchedQuantity(req.id, reqUnit);
                         const waste = getWasteQuantity(req.id, reqUnit);
@@ -438,9 +438,12 @@ export default function AgentProfilePage() {
           onClose={() => { setIsDispatchModalOpen(false); setSelectedReq(null); }}
           requirement={selectedReq}
           availableQty={
-            getProcuredQuantity(selectedReq.id) - 
-            getDispatchedQuantity(selectedReq.id) - 
-            getWasteQuantity(selectedReq.id)
+            (() => {
+              const reqUnit = selectedReq.unit || commodities?.find((c: any) => c.name === selectedReq.commodity)?.unit || 'Qtl';
+              return getProcuredQuantity(selectedReq.id, reqUnit) - 
+                     getDispatchedQuantity(selectedReq.id, reqUnit) - 
+                     getWasteQuantity(selectedReq.id, reqUnit);
+            })()
           }
         />
       )}

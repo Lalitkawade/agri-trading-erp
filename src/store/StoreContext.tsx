@@ -83,6 +83,7 @@ interface StoreState {
   
   agentDispatches: any[];
   addAgentDispatch: (dispatch: any) => Promise<void>;
+  updateAgentDispatchMarketFee: (id: string, percent: number, is_paid: boolean) => Promise<void>;
   deleteAgentDispatch: (id: string) => Promise<void>;
 
   loading: boolean;
@@ -641,6 +642,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const updateAgentDispatchMarketFee = async (id: string, market_fee_percent: number, is_market_fee_paid: boolean) => {
+    try {
+      const { data, error } = await supabase
+        .from("agent_dispatches")
+        .update({ market_fee_percent, is_market_fee_paid })
+        .eq("id", id)
+        .select()
+        .single();
+      
+      if (!error && data) {
+        setAgentDispatches(prev => prev.map(d => d.id === id ? data : d));
+      } else {
+        console.error("Failed to update market fee", error);
+      }
+    } catch (error) {
+      console.error("Failed to update market fee", error);
+    }
+  };
+
   const deleteAgentDispatch = async (id: string) => {
     const dispatch = agentDispatches.find(d => d.id === id);
     if (!dispatch) return;
@@ -683,6 +703,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         agentDispatches,
         addAgentDispatch,
         deleteAgentDispatch,
+        updateAgentDispatchMarketFee,
         loading,
         isMobileMenuOpen,
         setIsMobileMenuOpen,

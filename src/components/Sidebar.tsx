@@ -33,6 +33,7 @@ const navGroups = [
     items: [
       { name: "Partners", href: "/partners", icon: "Farmers" },
       { name: "Commodities", href: "/commodities", icon: "Commodities" },
+      { name: "Market APMC", href: "/market", icon: "Dashboard" },
     ]
   },
   {

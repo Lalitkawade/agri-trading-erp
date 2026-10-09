@@ -96,7 +96,7 @@ export default function DispatchOrderModal({ isOpen, onClose, requirement, avail
     }
     
     if (Number(quantity) > maxDispatchable) {
-      alert(`You can only dispatch up to the procured quantity (${maxDispatchable} ${requirement.unit || 'Qtl'}).`);
+      alert(`You can only dispatch up to the procured quantity (${maxDispatchable} ${reqUnit}).`);
       return;
     }
 

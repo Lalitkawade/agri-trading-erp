@@ -11,7 +11,7 @@ interface AgentSettlementModalProps {
 }
 
 export default function AgentSettlementModal({ isOpen, onClose, requirement }: AgentSettlementModalProps) {
-  const { agents, purchases, addAgentSettlement } = useStore() as any;
+  const { agents, purchases, addAgentSettlement, commodities } = useStore() as any;
   
   const [totalProcurementCost, setTotalProcurementCost] = useState(0);
   const [totalAdvances, setTotalAdvances] = useState(0);
@@ -72,8 +72,8 @@ export default function AgentSettlementModal({ isOpen, onClose, requirement }: A
           <div className="grid grid-cols-2 gap-2 text-sm">
             <div><span className="text-slate-500">Agent:</span> <span className="font-bold">{agent.name}</span></div>
             <div><span className="text-slate-500">Commodity:</span> <span className="font-bold">{requirement.commodity}</span></div>
-            <div><span className="text-slate-500">Req Qty:</span> <span className="font-bold">{requirement.required_quantity} Qtl</span></div>
-            <div><span className="text-slate-500">Procured:</span> <span className="font-bold">{purchases.filter((p: any) => p.agent_requirement_id === requirement.id).reduce((sum: any, p: any) => sum + p.gross_weight, 0)} {purchases.find((p: any) => p.agent_requirement_id === requirement.id)?.unit || 'Qtl'}</span></div>
+            <div><span className="text-slate-500">Req Qty:</span> <span className="font-bold">{requirement.required_quantity} {requirement.unit || commodities?.find((c: any) => c.name === requirement.commodity)?.unit || 'Qtl'}</span></div>
+            <div><span className="text-slate-500">Procured:</span> <span className="font-bold">{purchases.filter((p: any) => p.agent_requirement_id === requirement.id).reduce((sum: any, p: any) => sum + p.gross_weight, 0)} {purchases.find((p: any) => p.agent_requirement_id === requirement.id)?.unit || commodities?.find((c: any) => c.name === requirement.commodity)?.unit || 'Qtl'}</span></div>
           </div>
         </div>
 

@@ -15,14 +15,14 @@ export default function AddCommodityModal({ isOpen, onClose, initialData }: AddC
   const { addCommodity, updateCommodity } = useStore();
   const [newCommodity, setNewCommodity] = useState({ 
     name: initialData?.name || "", 
-    standardUnit: initialData?.unit || "" 
+    standardUnit: initialData?.unit || "Kg" 
   });
 
   useEffect(() => {
     if (initialData) {
       setNewCommodity({ name: initialData.name, standardUnit: initialData.unit });
     } else {
-      setNewCommodity({ name: "", standardUnit: "" });
+      setNewCommodity({ name: "", standardUnit: "Kg" });
     }
   }, [initialData, isOpen]);
 
@@ -37,14 +37,14 @@ export default function AddCommodityModal({ isOpen, onClose, initialData }: AddC
       await updateCommodity({
         id: initialData.id,
         name: newCommodity.name,
-        unit: newCommodity.standardUnit || "Units"
+        unit: newCommodity.standardUnit || "Kg"
       });
       alert("Commodity updated successfully!");
     } else {
       // Create Flow
       const { data, error } = await supabase.from("commodities").insert([{
         name: newCommodity.name,
-        unit: newCommodity.standardUnit || "Units"
+        unit: newCommodity.standardUnit || "Kg"
       }]).select().single();
 
       if (error) {
@@ -59,7 +59,7 @@ export default function AddCommodityModal({ isOpen, onClose, initialData }: AddC
       alert("Commodity added successfully!");
     }
     
-    setNewCommodity({ name: "", standardUnit: "" });
+    setNewCommodity({ name: "", standardUnit: "Kg" });
     onClose();
   };
 
@@ -84,10 +84,7 @@ export default function AddCommodityModal({ isOpen, onClose, initialData }: AddC
               onChange={(e) => setNewCommodity({ ...newCommodity, standardUnit: e.target.value })}
               className="w-full bg-slate-50 border border-slate-200 focus:bg-white rounded-lg px-4 py-3 outline-none focus:ring-2 transition-all shadow-sm focus:ring-green-500 focus:border-green-500 text-slate-900"
             >
-              <option value="">-- Select Unit --</option>
               <option value="Kg">Kg</option>
-              <option value="Qtl">Qtl</option>
-              <option value="Tonn">Tonn</option>
             </select>
           </div>
         </div>
