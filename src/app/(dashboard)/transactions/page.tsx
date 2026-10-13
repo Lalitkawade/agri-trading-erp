@@ -1,43 +1,35 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback, useTransition } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import Link from "next/link";
-import { supabase } from "@/utils/supabase/client";
 import { useStore } from "@/store/StoreContext";
 import NewPurchaseModal from "@/components/modals/NewPurchaseModal";
 import EditPurchaseModal from "@/components/modals/EditPurchaseModal";
 
-type TabType = "Purchases";
-
 export default function TransactionsPage() {
-  const { farmers, purchases: pData } = useStore();
-  const [activeTab, setActiveTab] = useState<TabType>("Purchases");
-  const [isPending, startTransition] = useTransition();
+  const { farmers, purchases: pData, deletePurchase } = useStore();
 
   // Modals
   const [isPurchaseModalOpen, setIsPurchaseModalOpen] = useState(false);
-
-  // Purchase State
-  const [showBill, setShowBill] = useState(false);
-  const [showSettleModal, setShowSettleModal] = useState(false);
-  const [selectedPurchase, setSelectedPurchase] = useState<any>(null);
-  
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [selectedRawPurchase, setSelectedRawPurchase] = useState<any>(null);
 
-  const { deletePurchase } = useStore();
+  // Bill Preview State
+  const [showBill, setShowBill] = useState(false);
+  const [selectedPurchase, setSelectedPurchase] = useState<any>(null);
 
+  // Filters & Search
   const currentMonthStr = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
   const [selectedMonth, setSelectedMonth] = useState(currentMonthStr);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "paid" | "partial" | "unpaid">("all");
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 12;
 
   // Helper to filter dates
   const filterByMonth = useCallback((dateStr: string, filterYYYYMM: string) => {
-    if (!filterYYYYMM || filterYYYYMM === "All Months") return true;
+    if (!filterYYYYMM || filterYYYYMM === "all") return true;
     if (!dateStr) return false;
-
-    if (dateStr === "Today" || dateStr === "Yesterday") {
-      return filterYYYYMM === "2026-08"; // Mock logic
-    }
 
     if (dateStr.length >= 7) {
       const prefix = dateStr.substring(0, 7);
@@ -58,7 +50,8 @@ export default function TransactionsPage() {
   const extractTime = (isoString?: string) => {
     if (!isoString) return "";
     const d = new Date(isoString);
-    return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+    if (isNaN(d.getTime())) return "";
+    return d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
   };
 
   const purchases = useMemo(() => {
@@ -67,29 +60,78 @@ export default function TransactionsPage() {
       const hamali = p.hamali !== undefined ? p.hamali : (p.gross_weight * 0.07);
       const tolai = p.tolai !== undefined ? p.tolai : (p.gross_weight * 0.03);
       const netAmount = grossAmt - hamali - tolai;
+      const netPayable = p.net_payable !== undefined ? p.net_payable : netAmount;
+
+      let status: "paid" | "partial" | "unpaid" = "unpaid";
+      if (netPayable <= 0.01 && netAmount > 0) {
+        status = "paid";
+      } else if (netPayable < netAmount && netPayable > 0) {
+        status = "partial";
+      }
 
       return {
         id: p.receipt_no,
         date: p.date,
         time: extractTime(p.created_at),
-        farmer: farmerMap.get(p.farmer_id) || "Unknown",
+        farmer: farmerMap.get(p.farmer_id) || "Unknown Farmer",
         commodity: p.commodity,
-        gross: p.gross_weight,
-        unit: p.unit || "Kgs",
-        waste: p.expected_waste,
-        rate: p.unit_price || 0,
+        gross: Number(p.gross_weight) || 0,
+        unit: p.unit || "Kg",
+        waste: Number(p.expected_waste) || 0,
+        rate: Number(p.unit_price) || 0,
         amount: grossAmt,
         hamali: hamali,
         tolai: tolai,
         netAmount: netAmount,
-        netPayable: p.net_payable !== undefined ? p.net_payable : netAmount
+        netPayable: netPayable,
+        status: status,
+        raw: p
       };
-    });
+    }).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   }, [pData, farmerMap]);
 
-  const filteredPurchases = useMemo(() =>
-    purchases.filter(p => filterByMonth(p.date, selectedMonth)),
-    [purchases, selectedMonth, filterByMonth]);
+  // Filtered by Month, Status, and Search query
+  const filteredPurchases = useMemo(() => {
+    return purchases.filter(p => {
+      // Month
+      if (!filterByMonth(p.date, selectedMonth)) return false;
+
+      // Status
+      if (statusFilter !== "all" && p.status !== statusFilter) return false;
+
+      // Search
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase().trim();
+        const matchesId = p.id.toLowerCase().includes(q);
+        const matchesFarmer = p.farmer.toLowerCase().includes(q);
+        const matchesCommodity = p.commodity.toLowerCase().includes(q);
+        if (!matchesId && !matchesFarmer && !matchesCommodity) return false;
+      }
+
+      return true;
+    });
+  }, [purchases, selectedMonth, statusFilter, searchQuery, filterByMonth]);
+
+  // Totals for the currently selected filter view
+  const monthTotals = useMemo(() => {
+    const list = purchases.filter(p => filterByMonth(p.date, selectedMonth));
+    const totalAmount = list.reduce((sum, p) => sum + p.netAmount, 0);
+    const totalWeight = list.reduce((sum, p) => sum + p.gross, 0);
+    const totalUnpaid = list.reduce((sum, p) => sum + (p.netPayable > 0 ? p.netPayable : 0), 0);
+    const totalPaid = Math.max(0, totalAmount - totalUnpaid);
+    return {
+      count: list.length,
+      totalAmount,
+      totalWeight,
+      totalPaid,
+      totalUnpaid
+    };
+  }, [purchases, selectedMonth, filterByMonth]);
+
+  const totalPages = Math.ceil(filteredPurchases.length / itemsPerPage);
+  const paginatedPurchases = useMemo(() => {
+    return filteredPurchases.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+  }, [filteredPurchases, currentPage, itemsPerPage]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -105,182 +147,543 @@ export default function TransactionsPage() {
     }
   }, [purchases, showBill, selectedPurchase]);
 
+  // Robust Iframe Print handler for Bill
+  const handlePrintBill = () => {
+    const printContent = document.getElementById('farmer-bill-printable');
+    if (!printContent) {
+      window.print();
+      return;
+    }
+
+    const existingIframe = document.getElementById('farmer-bill-iframe');
+    if (existingIframe) existingIframe.remove();
+
+    const iframe = document.createElement('iframe');
+    iframe.id = 'farmer-bill-iframe';
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.style.opacity = '0';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow?.document || iframe.contentDocument;
+    if (!doc || !iframe.contentWindow) {
+      window.print();
+      return;
+    }
+
+    doc.open();
+    doc.write(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Farmer Bill - ${selectedPurchase?.id || 'Receipt'}</title>
+          <style>
+            @page { size: A4 portrait; margin: 8mm; }
+            * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+            body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; margin: 0; padding: 0; background: white; color: black; }
+            table { width: 100%; border-collapse: collapse; }
+            .print\\:hidden { display: none !important; }
+          </style>
+        </head>
+        <body>
+          ${printContent.innerHTML}
+        </body>
+      </html>
+    `);
+    doc.close();
+
+    setTimeout(() => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } catch (e) {
+        window.print();
+      } finally {
+        setTimeout(() => {
+          if (document.body.contains(iframe)) document.body.removeChild(iframe);
+        }, 1500);
+      }
+    }, 250);
+  };
+
   return (
-    <div className="w-full">
-      {/* Title & Actions Row */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-[#E7EAF0] pb-4 mb-6 min-h-[58px]">
+    <div className="w-full space-y-5 pb-12 animate-in fade-in duration-200">
+
+      {/* 1. Header Bar */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-[#E7EAF0] pb-4 min-h-[58px]">
         <div>
-          <h1 className="text-[26px] sm:text-[28px] font-black tracking-tight text-[#0F172A]">Purchases</h1>
-          <p className="text-[#64748B] text-[13px] font-medium mt-1">Manage and audit farmer procurement purchases.</p>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-[24px] sm:text-[26px] font-black text-slate-900 tracking-tight">Purchases</h1>
+            <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
+              Procurement
+            </span>
+          </div>
+          <p className="text-[13px] text-slate-500 font-medium mt-0.5">
+            Manage, record, and audit farmer procurement purchases and bill slips.
+          </p>
         </div>
 
-        <div className="flex items-center gap-3 flex-wrap">
-          <div className="flex items-center gap-2">
-            <label className="text-[13px] font-semibold text-[#64748B] whitespace-nowrap">Filter Month:</label>
-            <input
-              type="month"
-              value={selectedMonth}
-              onChange={(e) => setSelectedMonth(e.target.value)}
-              className="border border-[#E2E8F0] rounded-[8px] px-3 py-1.5 focus:ring-2 focus:ring-green-500 focus:border-green-500 outline-none transition-shadow text-[13px] text-[#0F172A] bg-white h-[36px]"
-            />
-          </div>
-          {activeTab === "Purchases" && (
-            <button onClick={() => setIsPurchaseModalOpen(true)} className="bg-[#16A34A] hover:bg-green-700 text-white text-[14px] px-4 py-2 rounded-[10px] font-medium transition-all shadow-sm flex items-center gap-2 whitespace-nowrap">
-              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-              New Purchase
-            </button>
-          )}
+        <div className="flex items-center gap-2.5 w-full sm:w-auto">
+          <button
+            onClick={() => setIsPurchaseModalOpen(true)}
+            className="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-2.5 rounded-xl transition-all shadow-xs flex items-center justify-center gap-1.5 hover:shadow"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            New Purchase
+          </button>
         </div>
       </div>
 
+      {/* 2. Responsive 4-KPI Metric Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {/* Total Spend */}
+        <div className="bg-white border border-slate-200/90 rounded-xl p-3.5 shadow-xs flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-1 mb-2">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">Total Purchases</span>
+            <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" /><path d="M3 6h18" /><path d="M16 10a4 4 0 0 1-8 0" /></svg>
+            </div>
+          </div>
+          <div>
+            <span className="text-[18px] sm:text-[20px] font-black text-slate-900 tracking-tight block truncate">
+              ₹ {monthTotals.totalAmount.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
+            </span>
+            <p className="text-[10px] text-slate-400 font-semibold mt-0.5 truncate">{monthTotals.count} entries this month</p>
+          </div>
+        </div>
 
-      {/* Transactions Content */}
-      {activeTab === "Purchases" && (
-        <div className="w-full overflow-x-auto border border-[#E7EAF0] rounded-[14px] bg-[#FFFFFF] shadow-[0_2px_8px_rgba(15,23,42,0.04)] mb-8">
-          <table className="w-full text-left border-collapse whitespace-nowrap min-w-[800px]">
-            <thead className="bg-[#F6F7FB] border-b border-[#E7EAF0]">
-              <tr className="h-[44px]">
-                <th className="px-5 py-3 text-[11px] font-semibold text-[#64748B] uppercase tracking-wider text-center w-[14%]">Receipt No.</th>
-                <th className="px-5 py-3 text-[11px] font-semibold text-[#64748B] uppercase tracking-wider text-center w-[14%]">Date & Time</th>
-                <th className="px-5 py-3 text-[11px] font-semibold text-[#64748B] uppercase tracking-wider text-center w-[20%]">Farmer & Commodity</th>
-                <th className="px-5 py-3 text-[11px] font-semibold text-[#64748B] uppercase tracking-wider text-center w-[14%]">Weight</th>
-                <th className="px-5 py-3 text-[11px] font-semibold text-[#64748B] uppercase tracking-wider text-center w-[14%]">Total Amount</th>
-                <th className="px-5 py-3 text-[11px] font-semibold text-[#64748B] uppercase tracking-wider text-center w-[10%]">Status</th>
-                <th className="px-5 py-3 text-[11px] font-semibold text-[#64748B] uppercase tracking-wider text-center w-[14%]">Actions</th>
+        {/* Total Weight */}
+        <div className="bg-white border border-slate-200/90 rounded-xl p-3.5 shadow-xs flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-1 mb-2">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">Total Quantity</span>
+            <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+              <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m21 16-4 4-4-4" /><path d="M17 20V4" /><path d="m3 8 4-4 4 4" /><path d="M7 4v16" /></svg>
+            </div>
+          </div>
+          <div>
+            <span className="text-[18px] sm:text-[20px] font-black text-slate-900 tracking-tight block truncate">
+              {monthTotals.totalWeight.toLocaleString("en-IN", { maximumFractionDigits: 0 })} Kg
+            </span>
+            <p className="text-[10px] text-slate-400 font-semibold mt-0.5 truncate">Total procured weight</p>
+          </div>
+        </div>
+
+        {/* Paid Amount */}
+        <div className="bg-white border border-slate-200/90 rounded-xl p-3.5 shadow-xs flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-1 mb-2">
+            <span className="text-[11px] font-bold text-emerald-700 uppercase tracking-wider truncate">Settled / Paid</span>
+            <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+            </div>
+          </div>
+          <div>
+            <span className="text-[18px] sm:text-[20px] font-black text-emerald-600 tracking-tight block truncate">
+              ₹ {monthTotals.totalPaid.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
+            </span>
+            <p className="text-[10px] text-emerald-600/70 font-semibold mt-0.5 truncate">Paid to farmers</p>
+          </div>
+        </div>
+
+        {/* Pending Payable */}
+        <div className="bg-white border border-slate-200/90 rounded-xl p-3.5 shadow-xs flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-1 mb-2">
+            <span className="text-[11px] font-bold text-rose-700 uppercase tracking-wider truncate">Payable Balance</span>
+            <div className="w-7 h-7 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+              <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+            </div>
+          </div>
+          <div>
+            <span className="text-[18px] sm:text-[20px] font-black text-rose-600 tracking-tight block truncate">
+              ₹ {monthTotals.totalUnpaid.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
+            </span>
+            <p className="text-[10px] text-rose-600/70 font-semibold mt-0.5 truncate">Outstanding balance</p>
+          </div>
+        </div>
+      </div>
+
+      {/* 3. Controls Toolbar: Search, Month Picker, and Status Filters */}
+      <div className="bg-white border border-slate-200/90 rounded-xl p-2.5 sm:p-3 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5">
+
+        {/* Quick Search */}
+        <div className="relative flex-1">
+          <svg className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input
+            type="text"
+            placeholder="Search by Receipt No, Farmer name, or Commodity..."
+            value={searchQuery}
+            onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
+            className="w-full pl-9 pr-8 py-1.5 text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg outline-none focus:border-emerald-500 focus:bg-white transition-all text-slate-800 placeholder:text-slate-400"
+          />
+          {searchQuery && (
+            <button
+              onClick={() => setSearchQuery("")}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 rounded-md text-xs"
+              title="Clear search"
+            >
+              ✕
+            </button>
+          )}
+        </div>
+
+        {/* Month Selector */}
+        <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 self-stretch md:self-auto">
+          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider shrink-0">Month:</span>
+          <input
+            type="month"
+            value={selectedMonth}
+            onChange={(e) => { setSelectedMonth(e.target.value); setCurrentPage(1); }}
+            className="bg-transparent text-xs font-bold text-slate-800 outline-none cursor-pointer w-full md:w-auto"
+          />
+        </div>
+
+        {/* Status Filter Tabs */}
+        <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg overflow-x-auto self-stretch md:self-auto justify-between md:justify-start">
+          {[
+            { id: "all", label: "All" },
+            { id: "paid", label: "Paid" },
+            { id: "partial", label: "Partial" },
+            { id: "unpaid", label: "Unpaid" },
+          ].map((status) => (
+            <button
+              key={status.id}
+              onClick={() => { setStatusFilter(status.id as any); setCurrentPage(1); }}
+              className={`px-2.5 py-1 text-xs font-bold rounded-md whitespace-nowrap transition-all ${statusFilter === status.id
+                  ? "bg-white text-slate-900 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+                }`}
+            >
+              {status.label}
+            </button>
+          ))}
+        </div>
+
+      </div>
+
+      {/* 4A. Mobile Card View (< md) */}
+      <div className="md:hidden space-y-3">
+        {paginatedPurchases.length === 0 ? (
+          <div className="bg-white border border-slate-200/90 rounded-xl p-8 text-center text-slate-400 text-xs italic">
+            No purchases found matching your filter criteria.
+          </div>
+        ) : (
+          paginatedPurchases.map((purchase) => (
+            <div key={purchase.id} className="bg-white border border-slate-200/90 rounded-xl p-3.5 shadow-xs space-y-3">
+
+              {/* Card Top: Receipt No + Date + Status Badge */}
+              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-xs font-bold text-slate-900 bg-slate-100 px-2 py-0.5 rounded">
+                    {purchase.id}
+                  </span>
+                  <span className="text-[11px] text-slate-400 font-medium">
+                    {purchase.date} {purchase.time && `• ${purchase.time}`}
+                  </span>
+                </div>
+
+                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${purchase.status === 'paid'
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : purchase.status === 'partial'
+                      ? 'bg-amber-50 text-amber-700 border-amber-200'
+                      : 'bg-rose-50 text-rose-700 border-rose-200'
+                  }`}>
+                  {purchase.status === 'paid' ? 'Paid' : purchase.status === 'partial' ? 'Partial' : 'Unpaid'}
+                </span>
+              </div>
+
+              {/* Farmer & Commodity */}
+              <div>
+                <div className="text-sm font-black text-slate-900">{purchase.farmer}</div>
+                <div className="flex items-center gap-2 mt-1">
+                  <span className="text-[11px] font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded">
+                    {purchase.commodity}
+                  </span>
+                  <span className="text-xs font-bold text-slate-600">
+                    {purchase.gross.toLocaleString()} {purchase.unit}
+                  </span>
+                  {purchase.waste > 0 && (
+                    <span className="text-[10px] font-semibold text-amber-600">
+                      ({purchase.waste} {purchase.unit} waste)
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* 2-Stat Row: Rate & Net Payable */}
+              <div className="grid grid-cols-2 gap-2 bg-slate-50 p-2 rounded-lg border border-slate-100 text-center">
+                <div>
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Unit Rate</span>
+                  <span className="text-xs font-bold text-slate-700 block mt-0.5">
+                    ₹ {purchase.rate.toLocaleString()} / {purchase.unit}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Total Amount</span>
+                  <span className="text-xs font-black text-slate-900 block mt-0.5">
+                    ₹ {purchase.netAmount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                  </span>
+                </div>
+              </div>
+
+              {/* Action Buttons Row */}
+              <div className="flex items-center gap-2 pt-0.5">
+                <button
+                  onClick={() => { setSelectedPurchase(purchase); setShowBill(true); }}
+                  className="flex-1 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-xs"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" /><circle cx="12" cy="12" r="3" /></svg>
+                  <span>View Bill</span>
+                </button>
+                <button
+                  onClick={() => {
+                    const raw = pData?.find(p => p.receipt_no === purchase.id);
+                    if (raw) {
+                      setSelectedRawPurchase(raw);
+                      setIsEditModalOpen(true);
+                    }
+                  }}
+                  className="px-3 py-1.5 bg-white border border-slate-200 hover:bg-blue-50 text-blue-600 rounded-lg text-xs font-bold transition-colors shadow-xs"
+                >
+                  Edit
+                </button>
+                <button
+                  onClick={async () => {
+                    if (confirm(`Are you sure you want to delete purchase ${purchase.id}?`)) {
+                      const raw = pData?.find(p => p.receipt_no === purchase.id);
+                      if (raw) {
+                        await deletePurchase(raw.id);
+                      }
+                    }
+                  }}
+                  className="px-3 py-1.5 bg-white border border-slate-200 hover:bg-rose-50 text-rose-600 rounded-lg text-xs font-bold transition-colors shadow-xs"
+                >
+                  Delete
+                </button>
+              </div>
+
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* 4B. Desktop Table View (>= md) */}
+      <div className="hidden md:block bg-white rounded-xl shadow-xs border border-slate-200/90 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left whitespace-nowrap border-collapse">
+            <thead>
+              <tr className="bg-slate-50/75 border-b border-slate-200/90 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                <th className="px-5 py-3">Receipt No.</th>
+                <th className="px-5 py-3">Date & Time</th>
+                <th className="px-5 py-3">Farmer & Commodity</th>
+                <th className="px-5 py-3 text-right">Quantity (Kg)</th>
+                <th className="px-5 py-3 text-right">Net Amount (₹)</th>
+                <th className="px-5 py-3 text-center">Status</th>
+                <th className="px-5 py-3 text-center">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E7EAF0]">
-              {filteredPurchases.map((purchase) => (
-                <tr key={purchase.id} className="hover:bg-slate-50/50 transition-colors group">
-                  <td className="px-5 py-4 text-center">
-                    <span className="font-bold text-[#0F172A] block text-[13px]">{purchase.id}</span>
+            <tbody className="divide-y divide-slate-100 text-xs">
+              {paginatedPurchases.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-5 py-12 text-center text-slate-400 italic">
+                    No purchases found for this month or search filter.
                   </td>
-                  <td className="px-5 py-4 text-center">
-                    <span className="text-[#0F172A] font-semibold block text-[13px] flex items-center justify-center gap-1">
-                      <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400"><rect x="3" y="4" width="18" height="18" rx="2" ry="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>
-                      {purchase.date}
-                    </span>
-                    <span className="text-[#64748B] text-[11px] mt-0.5 flex items-center justify-center gap-1">
-                      <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>
-                      {purchase.time}
-                    </span>
-                  </td>
-                  <td className="px-5 py-4 text-center">
-                    <span className="font-medium text-[#0F172A] block text-[13px]">{purchase.farmer}</span>
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#F0FDF4] text-[#16A34A] border border-[#DCFCE7] mt-1">
-                      {purchase.commodity}
-                    </span>
-                  </td>
-                  <td className="px-5 py-4 text-center">
-                    <span className="font-semibold text-[#0F172A] block text-[13px]">{purchase.gross.toLocaleString()} <span className="font-normal text-[12px] text-[#64748B]">{purchase.unit}</span></span>
-                    {purchase.waste > 0 && (
-                      <span className="text-[11px] font-medium text-amber-600 mt-0.5 flex items-center justify-center gap-1">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></svg>
-                        {purchase.waste.toLocaleString()} {purchase.unit} waste
+                </tr>
+              ) : (
+                paginatedPurchases.map((purchase) => (
+                  <tr key={purchase.id} className="hover:bg-slate-50/70 transition-colors">
+                    {/* Receipt No */}
+                    <td className="px-5 py-3.5">
+                      <span className="font-mono font-bold text-slate-900 bg-slate-100 px-2 py-0.5 rounded text-xs">
+                        {purchase.id}
                       </span>
-                    )}
-                  </td>
-                  <td className="px-5 py-4 text-center">
-                    <span className="font-bold text-[#0F172A] text-[14px]">₹ {purchase.netAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                  </td>
-                  <td className="px-5 py-4 text-center">
-                    {purchase.netPayable === 0 && purchase.netAmount > 0 ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold bg-[#F0FDF4] text-[#16A34A] border border-[#DCFCE7]">
-                        Paid
-                      </span>
-                    ) : purchase.netPayable < purchase.netAmount ? (
-                      <div className="flex flex-col items-center gap-1">
-                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold bg-[#FEF9C3] text-[#A16207] border border-[#FEF08A]">
-                          Partial
-                        </span>
-                        <span className="text-[10px] font-bold text-red-600">
-                          ₹ {purchase.netPayable.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </span>
+                    </td>
+
+                    {/* Date & Time */}
+                    <td className="px-5 py-3.5">
+                      <div className="font-bold text-slate-800">{purchase.date}</div>
+                      <div className="text-[11px] text-slate-400 mt-0.5">{purchase.time}</div>
+                    </td>
+
+                    {/* Farmer & Commodity */}
+                    <td className="px-5 py-3.5">
+                      <div className="font-bold text-slate-900">{purchase.farmer}</div>
+                      <div className="inline-block mt-0.5 bg-slate-100 text-slate-700 text-[10px] font-bold px-1.5 py-0.2 rounded">
+                        {purchase.commodity}
                       </div>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold bg-[#FEF2F2] text-[#DC2626] border border-[#FEE2E2]">
-                        Unpaid
+                    </td>
+
+                    {/* Quantity */}
+                    <td className="px-5 py-3.5 text-right font-medium text-slate-800">
+                      <span className="font-bold">{purchase.gross.toLocaleString()}</span> {purchase.unit}
+                      {purchase.waste > 0 && (
+                        <div className="text-[10px] text-amber-600 font-semibold mt-0.5">
+                          -{purchase.waste} waste
+                        </div>
+                      )}
+                    </td>
+
+                    {/* Net Amount */}
+                    <td className="px-5 py-3.5 text-right font-black text-slate-900 text-sm">
+                      ₹ {purchase.netAmount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                    </td>
+
+                    {/* Status */}
+                    <td className="px-5 py-3.5 text-center">
+                      <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold border ${purchase.status === 'paid'
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : purchase.status === 'partial'
+                            ? 'bg-amber-50 text-amber-700 border-amber-200'
+                            : 'bg-rose-50 text-rose-700 border-rose-200'
+                        }`}>
+                        {purchase.status === 'paid' ? 'Paid' : purchase.status === 'partial' ? 'Partial' : 'Unpaid'}
                       </span>
-                    )}
-                  </td>
-                  <td className="px-5 py-4 text-center">
-                    <div className="flex justify-center gap-2">
-                      <button
-                        onClick={() => { setSelectedPurchase(purchase); setShowBill(true); }}
-                        className="bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg transition-colors shadow-sm"
-                      >
-                        View
-                      </button>
-                      <button
-                        onClick={() => {
-                          const raw = pData?.find(p => p.receipt_no === purchase.id);
-                          if (raw) {
-                            setSelectedRawPurchase(raw);
-                            setIsEditModalOpen(true);
-                          }
-                        }}
-                        className="bg-white border border-slate-200 hover:bg-blue-50 text-blue-600 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg transition-colors shadow-sm"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        onClick={async () => {
-                          if (confirm(`Are you sure you want to delete purchase ${purchase.id}? This will also delete related ledger entries.`)) {
+                    </td>
+
+                    {/* Actions */}
+                    <td className="px-5 py-3.5 text-center">
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          onClick={() => { setSelectedPurchase(purchase); setShowBill(true); }}
+                          className="bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold px-2.5 py-1 rounded-lg transition-colors shadow-xs"
+                          title="View Bill Slip"
+                        >
+                          View
+                        </button>
+                        <button
+                          onClick={() => {
                             const raw = pData?.find(p => p.receipt_no === purchase.id);
                             if (raw) {
-                              await deletePurchase(raw.id);
-                              alert("Purchase deleted successfully.");
+                              setSelectedRawPurchase(raw);
+                              setIsEditModalOpen(true);
                             }
-                          }
-                        }}
-                        className="bg-white border border-slate-200 hover:bg-red-50 text-red-600 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg transition-colors shadow-sm"
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {filteredPurchases.length === 0 && (
-                <tr>
-                  <td colSpan={7} className="px-5 py-8 text-center text-[#64748B] text-[13px]">
-                    No purchases found for this month.
-                  </td>
-                </tr>
+                          }}
+                          className="bg-white border border-slate-200 hover:bg-blue-50 text-blue-600 text-xs font-bold px-2.5 py-1 rounded-lg transition-colors shadow-xs"
+                          title="Edit Purchase"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          onClick={async () => {
+                            if (confirm(`Are you sure you want to delete purchase ${purchase.id}?`)) {
+                              const raw = pData?.find(p => p.receipt_no === purchase.id);
+                              if (raw) {
+                                await deletePurchase(raw.id);
+                              }
+                            }
+                          }}
+                          className="bg-white border border-slate-200 hover:bg-rose-50 text-rose-600 text-xs font-bold px-2.5 py-1 rounded-lg transition-colors shadow-xs"
+                          title="Delete Purchase"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
               )}
             </tbody>
           </table>
         </div>
+
+        {/* Desktop Pagination */}
+        {totalPages > 1 && (
+          <div className="px-5 py-3 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between">
+            <p className="text-[11px] font-semibold text-slate-500">
+              Showing <span className="font-bold text-slate-800">{(currentPage - 1) * itemsPerPage + 1}</span> to <span className="font-bold text-slate-800">{Math.min(currentPage * itemsPerPage, filteredPurchases.length)}</span> of <span className="font-bold text-slate-800">{filteredPurchases.length}</span> entries
+            </p>
+            <div className="flex gap-1.5">
+              <button
+                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                disabled={currentPage === 1}
+                className="px-2.5 py-1 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg text-slate-700 font-bold text-xs disabled:opacity-40 transition-colors"
+              >
+                Previous
+              </button>
+              <div className="flex items-center px-2 text-xs font-bold text-slate-600">
+                {currentPage} / {totalPages}
+              </div>
+              <button
+                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                disabled={currentPage === totalPages}
+                className="px-2.5 py-1 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg text-slate-700 font-bold text-xs disabled:opacity-40 transition-colors"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 4C. Mobile Pagination (< md) */}
+      {totalPages > 1 && (
+        <div className="md:hidden flex items-center justify-between bg-white border border-slate-200/90 rounded-xl p-3 shadow-xs">
+          <button
+            onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+            disabled={currentPage === 1}
+            className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-700 disabled:opacity-40"
+          >
+            ← Prev
+          </button>
+          <span className="text-xs font-bold text-slate-600">
+            Page {currentPage} of {totalPages}
+          </span>
+          <button
+            onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+            disabled={currentPage === totalPages}
+            className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-700 disabled:opacity-40"
+          >
+            Next →
+          </button>
+        </div>
       )}
 
-      {/* Bill Preview Modal (Purchases) */}
+      {/* 5. Bill Preview Modal */}
       {showBill && selectedPurchase && (
-        <div className="fixed inset-0 bg-slate-800/95 z-[60] overflow-y-auto print:overflow-visible print:bg-white">
-          <div className="min-h-screen flex flex-col items-center py-4 sm:py-8 print:py-0">
-            <div className="w-full max-w-4xl flex flex-col print-modal print:max-w-none">
-              {/* Toolbar */}
-              <div className="bg-gray-900 text-white p-4 flex justify-between items-center rounded-t-xl print:hidden sticky top-0 z-20 shadow-2xl border-b border-gray-700">
-                <h3 className="font-bold text-lg flex items-center gap-2">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-                  Farmer Bill Preview
-                </h3>
-                <div className="flex gap-3">
-                  <button onClick={() => window.print()} className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg font-bold flex items-center gap-2 transition-colors shadow-lg">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
-                    Print / प्रिंट
+        <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-xs z-[60] overflow-y-auto print:static print:bg-white print:p-0 print:overflow-visible print:h-auto">
+          <div className="min-h-screen flex flex-col items-center justify-start p-2 sm:p-6 print:min-h-0 print:p-0 print:block">
+            <div className="print-modal w-full max-w-4xl flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden print:border-none print:shadow-none print:rounded-none print:w-full print:max-w-none print:static">
+
+              {/* Responsive Sticky Toolbar */}
+              <div className="bg-slate-900 text-white p-3 sm:px-5 sm:py-3.5 print:hidden sticky top-0 z-20 shadow-md border-b border-slate-800 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-lg bg-slate-800 flex items-center justify-center shrink-0 text-emerald-400">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-sm sm:text-base leading-tight">Farmer Bill Slip</h3>
+                    <p className="text-[11px] text-slate-400 font-medium hidden sm:block">Receipt {selectedPurchase.id} • {selectedPurchase.farmer}</p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={handlePrintBill}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors shadow-xs"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+                    <span>Print / प्रिंट</span>
                   </button>
-                  <button onClick={() => setShowBill(false)} className="bg-gray-700 hover:bg-gray-600 text-white px-5 py-2 rounded-lg font-bold flex items-center gap-2 transition-colors">
-                    Close
+                  <button
+                    onClick={() => setShowBill(false)}
+                    className="text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors"
+                  >
+                    ✕ Close
                   </button>
                 </div>
               </div>
 
-              {/* Document */}
-              <div className="w-full flex bg-gray-300 p-4 sm:p-8 rounded-b-xl print:bg-white print:p-0 print:rounded-none overflow-x-auto print:overflow-visible">
-                <div className="flex flex-col gap-4 print:gap-0 w-fit shrink-0 items-center mx-auto">
+              {/* Document Container */}
+              <div className="w-full flex bg-slate-100 p-4 sm:p-8 rounded-b-xl print:bg-white print:p-0 print:rounded-none overflow-x-auto print:overflow-visible">
+                <div className="flex flex-col gap-4 print:gap-0 w-fit shrink-0 items-center mx-auto" id="farmer-bill-printable">
 
                   {/* Original Copy */}
-                  <div className="bg-white shadow-2xl print:shadow-none shrink-0 p-4 border-2 border-black w-[195mm] h-[140mm] relative text-black flex flex-col">
+                  <div className="bg-white shadow-md print:shadow-none shrink-0 p-4 border-2 border-black w-[195mm] h-[140mm] relative text-black flex flex-col">
                     <div className="absolute top-1 right-2 text-[10px] font-bold border border-black px-1.5 py-0.5 rounded uppercase bg-slate-100">शेतकरी प्रत (Original)</div>
                     <div className="font-sans text-xs flex-grow flex flex-col mt-1">
                       <div className="text-center border-b-2 border-black pb-1 mb-1 flex items-center justify-between">
@@ -306,8 +709,8 @@ export default function TransactionsPage() {
                           <p><span className="font-bold">शेतमालाचा प्रकार (Crop):</span> {selectedPurchase.commodity}</p>
                         </div>
                         <div className="grid grid-cols-2 gap-2">
-                          <p><span className="font-bold">एकूण वजन (Weight):</span> {selectedPurchase.gross.toLocaleString()} {selectedPurchase.unit || 'Kgs'}</p>
-                          <p><span className="font-bold">दर (Rate):</span> ₹ {selectedPurchase.rate} / {selectedPurchase.unit || 'Kgs'}</p>
+                          <p><span className="font-bold">एकूण वजन (Weight):</span> {selectedPurchase.gross.toLocaleString()} {selectedPurchase.unit || 'Kg'}</p>
+                          <p><span className="font-bold">दर (Rate):</span> ₹ {selectedPurchase.rate} / {selectedPurchase.unit || 'Kg'}</p>
                         </div>
                       </div>
 
@@ -357,7 +760,7 @@ export default function TransactionsPage() {
                             <td className="border-r-2 border-black p-1 font-black text-right text-blue-900">निव्वळ देय रक्कम (Net Payable):</td>
                             <td className="p-1 text-right font-black text-blue-900">₹ {selectedPurchase.netAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                           </tr>
-                          
+
                           {(selectedPurchase.netAmount > selectedPurchase.netPayable) && (
                             <tr className="border-b border-gray-400 border-dashed bg-green-50">
                               <td className="border-r-2 border-black p-1 font-bold text-right text-green-800">उचल कपात / दिलेली रक्कम (Deducted/Paid):</td>
@@ -369,7 +772,6 @@ export default function TransactionsPage() {
                             <td className="border-r-2 border-black p-1 font-bold text-right text-rose-800">उर्वरित रक्कम (Remaining):</td>
                             <td className="p-1 text-right font-bold text-rose-800">₹ {selectedPurchase.netPayable.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                           </tr>
-
                         </tbody>
                       </table>
 
@@ -390,7 +792,7 @@ export default function TransactionsPage() {
                   </div>
 
                   {/* Duplicate Copy */}
-                  <div className="bg-white shadow-2xl print:shadow-none shrink-0 p-4 border-2 border-black w-[195mm] h-[140mm] relative text-black flex flex-col font-sans">
+                  <div className="bg-white shadow-md print:shadow-none shrink-0 p-4 border-2 border-black w-[195mm] h-[140mm] relative text-black flex flex-col font-sans">
                     <div className="absolute top-1 right-2 text-[10px] font-bold border border-black px-1.5 py-0.5 rounded uppercase bg-slate-100">कार्यालयीन प्रत (For Office)</div>
                     <div className="font-sans text-xs flex-grow flex flex-col mt-1">
                       <div className="text-center border-b-2 border-black pb-1 mb-1 flex items-center justify-between">
@@ -416,8 +818,8 @@ export default function TransactionsPage() {
                           <p><span className="font-bold">शेतमालाचा प्रकार (Crop):</span> {selectedPurchase.commodity}</p>
                         </div>
                         <div className="grid grid-cols-2 gap-2">
-                          <p><span className="font-bold">एकूण वजन (Weight):</span> {selectedPurchase.gross.toLocaleString()} {selectedPurchase.unit || 'Kgs'}</p>
-                          <p><span className="font-bold">दर (Rate):</span> ₹ {selectedPurchase.rate} / {selectedPurchase.unit || 'Kgs'}</p>
+                          <p><span className="font-bold">एकूण वजन (Weight):</span> {selectedPurchase.gross.toLocaleString()} {selectedPurchase.unit || 'Kg'}</p>
+                          <p><span className="font-bold">दर (Rate):</span> ₹ {selectedPurchase.rate} / {selectedPurchase.unit || 'Kg'}</p>
                         </div>
                       </div>
 
@@ -467,7 +869,7 @@ export default function TransactionsPage() {
                             <td className="border-r-2 border-black p-1.5 font-black text-right text-blue-900">निव्वळ देय रक्कम (Net Payable):</td>
                             <td className="p-1.5 text-right font-black text-blue-900">₹ {selectedPurchase.netAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                           </tr>
-                          
+
                           {(selectedPurchase.netAmount > selectedPurchase.netPayable) && (
                             <tr className="border-b border-gray-400 border-dashed bg-green-50">
                               <td className="border-r-2 border-black p-1.5 font-bold text-right text-green-800">उचल कपात / दिलेली रक्कम (Deducted/Paid):</td>
@@ -479,7 +881,6 @@ export default function TransactionsPage() {
                             <td className="border-r-2 border-black p-1 font-bold text-right text-rose-800">उर्वरित रक्कम (Remaining):</td>
                             <td className="p-1 text-right font-bold text-rose-800">₹ {selectedPurchase.netPayable.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                           </tr>
-
                         </tbody>
                       </table>
 
@@ -493,15 +894,16 @@ export default function TransactionsPage() {
                       </div>
                     </div>
                   </div>
-                  
+
                 </div>
               </div>
+
             </div>
           </div>
         </div>
       )}
-      
-      {/* Add modals */}
+
+      {/* Modals */}
       <NewPurchaseModal isOpen={isPurchaseModalOpen} onClose={() => setIsPurchaseModalOpen(false)} />
       <EditPurchaseModal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} rawPurchase={selectedRawPurchase} />
     </div>

@@ -11,94 +11,162 @@ interface AddCommodityModalProps {
   initialData?: { id: string; name: string; unit: string } | null;
 }
 
+const COMMON_PRESETS = [
+  { name: "KANDA", label: "🧅 Kanda (Onion)" },
+  { name: "BATATA", label: "🥔 Batata (Potato)" },
+  { name: "LASUN", label: "🧄 Lasun (Garlic)" },
+  { name: "TOMATO", label: "🍅 Tomato" },
+  { name: "MIRCHI", label: "🌶️ Green Chilli" },
+  { name: "GINGER", label: "🫚 Ginger / Adrak" },
+  { name: "SOYBEAN", label: "🌾 Soybean" },
+  { name: "WHEAT", label: "🌾 Wheat / Gehun" },
+];
+
 export default function AddCommodityModal({ isOpen, onClose, initialData }: AddCommodityModalProps) {
   const { addCommodity, updateCommodity } = useStore();
   const [newCommodity, setNewCommodity] = useState({ 
     name: initialData?.name || "", 
     standardUnit: initialData?.unit || "Kg" 
   });
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (initialData) {
-      setNewCommodity({ name: initialData.name, standardUnit: initialData.unit });
+      setNewCommodity({ name: initialData.name, standardUnit: initialData.unit || "Kg" });
     } else {
       setNewCommodity({ name: "", standardUnit: "Kg" });
     }
+    setIsSubmitting(false);
   }, [initialData, isOpen]);
 
   const handleSave = async () => {
-    if (!newCommodity.name) {
+    const trimmedName = newCommodity.name.trim();
+    if (!trimmedName) {
       alert("Commodity Name is required");
       return;
     }
     
-    if (initialData?.id) {
-      // Edit Flow
-      await updateCommodity({
-        id: initialData.id,
-        name: newCommodity.name,
-        unit: newCommodity.standardUnit || "Kg"
-      });
-      alert("Commodity updated successfully!");
-    } else {
-      // Create Flow
-      const { data, error } = await supabase.from("commodities").insert([{
-        name: newCommodity.name,
-        unit: newCommodity.standardUnit || "Kg"
-      }]).select().single();
+    try {
+      setIsSubmitting(true);
+      if (initialData?.id) {
+        // Edit Flow
+        await updateCommodity({
+          id: initialData.id,
+          name: trimmedName.toUpperCase(),
+          unit: newCommodity.standardUnit || "Kg"
+        });
+      } else {
+        // Create Flow
+        const { data, error } = await supabase.from("commodities").insert([{
+          name: trimmedName.toUpperCase(),
+          unit: newCommodity.standardUnit || "Kg"
+        }]).select().single();
 
-      if (error) {
-        console.error(error);
-        alert("Failed to add commodity: " + error.message);
-        return;
+        if (error) {
+          console.error(error);
+          alert("Failed to add commodity: " + error.message);
+          return;
+        }
+        
+        if (data) {
+          addCommodity({ id: data.id, name: data.name, unit: data.unit });
+        }
       }
       
-      if (data) {
-        addCommodity({ id: data.id, name: data.name, unit: data.unit });
-      }
-      alert("Commodity added successfully!");
+      setNewCommodity({ name: "", standardUnit: "Kg" });
+      onClose();
+    } catch (err: any) {
+      console.error("Save commodity error:", err);
+      alert("Failed to save commodity: " + (err?.message || "Unknown error"));
+    } finally {
+      setIsSubmitting(false);
     }
-    
-    setNewCommodity({ name: "", standardUnit: "Kg" });
-    onClose();
   };
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={initialData ? "Edit Commodity" : "Add New Commodity"} maxWidth="max-w-md">
-      <div className="space-y-6 bg-slate-50/50 p-6 -m-6 rounded-b-2xl">
-        <div className="space-y-5 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+      <div className="space-y-4 pt-1">
+        
+        {/* Preset suggestions for quick entry */}
+        {!initialData && (
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1.5 uppercase tracking-wider">Commodity Name</label>
-            <input
-              type="text"
-              value={newCommodity.name}
-              onChange={(e) => setNewCommodity({ ...newCommodity, name: e.target.value })}
-              placeholder="e.g. Soya Bean"
-              className="w-full bg-slate-50 border border-slate-200 focus:bg-white rounded-lg px-4 py-3 outline-none focus:ring-2 transition-all shadow-sm focus:ring-green-500 focus:border-green-500 text-slate-900"
-            />
+            <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+              Quick Suggestions
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {COMMON_PRESETS.map((preset) => (
+                <button
+                  key={preset.name}
+                  type="button"
+                  onClick={() => setNewCommodity({ ...newCommodity, name: preset.name })}
+                  className={`text-xs font-semibold px-2.5 py-1 rounded-lg border transition-all ${
+                    newCommodity.name.toUpperCase() === preset.name
+                      ? "bg-emerald-50 text-emerald-800 border-emerald-300 shadow-xs"
+                      : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
           </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1.5 uppercase tracking-wider">Standard Unit</label>
-            <select
-              value={newCommodity.standardUnit}
-              onChange={(e) => setNewCommodity({ ...newCommodity, standardUnit: e.target.value })}
-              className="w-full bg-slate-50 border border-slate-200 focus:bg-white rounded-lg px-4 py-3 outline-none focus:ring-2 transition-all shadow-sm focus:ring-green-500 focus:border-green-500 text-slate-900"
-            >
-              <option value="Kg">Kg</option>
-            </select>
-          </div>
+        )}
+
+        <div>
+          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+            Commodity Name <span className="text-rose-500">*</span>
+          </label>
+          <input
+            type="text"
+            value={newCommodity.name}
+            onChange={(e) => setNewCommodity({ ...newCommodity, name: e.target.value })}
+            placeholder="e.g. KANDA, BATATA, SOYBEAN"
+            className="w-full bg-slate-50 border border-slate-200 focus:bg-white rounded-xl px-4 py-2.5 text-sm font-semibold outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all text-slate-900 placeholder:text-slate-400 uppercase"
+          />
         </div>
-        <div className="pt-4 flex justify-end gap-3 border-t border-slate-100/80 mt-6">
-          <button onClick={onClose} className="px-5 py-2.5 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-all">
+
+        <div>
+          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+            Measuring Unit
+          </label>
+          <div className="w-full bg-slate-100 border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-700 flex items-center justify-between">
+            <span>Kg (Kilograms)</span>
+            <span className="text-[10px] uppercase font-bold text-slate-400 bg-white px-2 py-0.5 rounded border border-slate-200">
+              Standard
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-400 font-medium mt-1">
+            Standard mandi unit in this system is Kg for uniform procurement and dispatch calculations.
+          </p>
+        </div>
+
+        {/* Action Buttons */}
+        <div className="pt-3 flex justify-end gap-2.5 border-t border-slate-100 mt-5">
+          <button 
+            type="button"
+            onClick={onClose} 
+            disabled={isSubmitting}
+            className="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-all"
+          >
             Cancel
           </button>
           <button
+            type="button"
             onClick={handleSave}
-            className="px-6 py-2.5 text-sm font-bold text-white bg-green-600 hover:bg-green-700 rounded-xl shadow-md hover:shadow-lg transition-all transform hover:-translate-y-0.5"
+            disabled={isSubmitting}
+            className="px-5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs hover:shadow transition-all flex items-center gap-1.5 disabled:opacity-50"
           >
-            {initialData ? "Save Changes" : "Save Commodity"}
+            {isSubmitting ? (
+              <span>Saving...</span>
+            ) : (
+              <>
+                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                {initialData ? "Save Changes" : "Save Commodity"}
+              </>
+            )}
           </button>
         </div>
+
       </div>
     </Modal>
   );
