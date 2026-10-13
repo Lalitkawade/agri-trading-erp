@@ -150,8 +150,7 @@ export default function DailyReportModal({ isOpen, onClose, dateStr }: DailyRepo
                   <thead>
                     <tr className="border-b border-gray-300">
                       <th className="py-2 font-bold">Category</th>
-                      <th className="py-2 font-bold">Paid To</th>
-                      <th className="py-2 font-bold">Payment Mode</th>
+                      <th className="py-2 font-bold">Description</th>
                       <th className="py-2 font-bold text-right">Amount (₹)</th>
                     </tr>
                   </thead>
@@ -159,15 +158,14 @@ export default function DailyReportModal({ isOpen, onClose, dateStr }: DailyRepo
                     {dailyExpenses.map(e => (
                       <tr key={e.id} className="border-b border-gray-100">
                         <td className="py-2">{e.category}</td>
-                        <td className="py-2">{e.paid_to || "N/A"}</td>
-                        <td className="py-2">{e.payment_mode}</td>
+                        <td className="py-2">{e.description || (e as any).paid_to || "N/A"}</td>
                         <td className="py-2 text-right">{(Number(e.amount) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                       </tr>
                     ))}
                   </tbody>
                   <tfoot>
                     <tr className="font-bold border-t-2 border-gray-300">
-                      <td colSpan={3} className="py-2 text-right">Total Expenses:</td>
+                      <td colSpan={2} className="py-2 text-right">Total Expenses:</td>
                       <td className="py-2 text-right">₹ {totalExpenses.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                     </tr>
                   </tfoot>

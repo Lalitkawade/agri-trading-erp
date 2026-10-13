@@ -141,7 +141,7 @@ export default function DispatchChallanLayout({
                 <div className="p-1 text-center w-12"></div>
                 <div className="p-1 text-center w-12"></div>
                 <div className="p-1 text-right w-10">{bags || ""}</div>
-                <div className="p-1 text-right w-16 font-bold whitespace-nowrap">{quantity} {unit || 'Qtl'}</div>
+                <div className="p-1 text-right w-16 font-bold whitespace-nowrap">{quantity} {unit || 'Kg'}</div>
                 <div className="p-1 text-right w-16">{rate > 0 ? rate.toFixed(2) : ""}</div>
                 <div className="p-1 text-right w-20">{rate > 0 ? subTotal.toFixed(2) : ""}</div>
               </div>

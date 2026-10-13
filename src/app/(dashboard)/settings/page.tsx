@@ -143,18 +143,17 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-slate-50/50">
+    <div className="w-full">
       {/* Header */}
-      <header className="flex-none bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between z-10">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-[#E7EAF0] pb-4 mb-6 min-h-[58px]">
         <div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight">System Settings</h1>
-          <p className="text-sm font-medium text-slate-500 mt-0.5">Manage backups and system preferences</p>
+          <h1 className="text-[26px] sm:text-[28px] font-black text-[#0F172A] tracking-tight">System Settings</h1>
+          <p className="text-[#64748B] text-[13px] font-medium mt-1">Manage backups and system preferences.</p>
         </div>
-      </header>
+      </div>
 
       {/* Content */}
-      <div className="flex-1 overflow-y-auto p-6">
-        <div className="max-w-4xl mx-auto space-y-6">
+      <div className="max-w-4xl space-y-6">
           
           {/* Data Backup Card */}
           <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
@@ -193,6 +192,5 @@ export default function SettingsPage() {
 
         </div>
       </div>
-    </div>
   );
 }

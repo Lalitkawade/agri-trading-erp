@@ -29,6 +29,7 @@ export interface Transaction {
   display_id?: string;
   amount: string;
   date: string;
+  created_at?: string;
   status: "Completed" | "Pending";
   description?: string;
 }
@@ -163,9 +164,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             if (row.type === 'Purchase' && purchasesData) {
               const p = purchasesData.find(p => p.id === row.reference_id || (p.date === row.date && Number(p.total_amount) === Number(row.amount)));
               if (p) displayId = p.receipt_no;
-            } else if (row.type === 'Sale' && salesData) {
-              const s = salesData.find(s => s.id === row.reference_id || (s.date === row.date && Number(s.total_amount) === Number(row.amount)));
-              if (s) displayId = s.invoice_no;
+            } else if (row.type === 'Sale') {
+              if (salesData) {
+                const s = salesData.find(s => s.id === row.reference_id || (s.date === row.date && Number(s.total_amount) === Number(row.amount)));
+                if (s) displayId = s.invoice_no;
+              }
+              if (displayId === row.id.substring(0, 8) && dispatchesData) {
+                const d = dispatchesData.find(d => d.id === row.reference_id);
+                if (d) displayId = `DSP-${d.id.substring(0, 5).toUpperCase()}`;
+              }
             } else if (row.type === 'Expense') {
               if (row.description && row.description.includes('dispatch ')) {
                 displayId = row.description.split('dispatch ')[1];
@@ -186,6 +193,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               entity_id: row.entity_id,
               amount: `₹ ${Number(row.amount).toLocaleString()}`,
               date: row.date,
+              created_at: row.created_at,
               status: row.status,
               description: row.description
             };
@@ -332,6 +340,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       entity_id: farmerId,
       amount: `₹ ${amount.toLocaleString()}`,
       date: paymentEntry.date,
+      created_at: new Date().toISOString(),
       status: "Completed",
       description: paymentEntry.description
     };
@@ -416,6 +425,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       entity_id: agentId,
       amount: `₹ ${amount.toLocaleString()}`,
       date: paymentEntry.date,
+      created_at: new Date().toISOString(),
       status: "Completed",
       description: paymentEntry.description
     };

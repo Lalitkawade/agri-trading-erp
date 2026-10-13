@@ -28,7 +28,7 @@ export default function ViewPurchasesModal({ isOpen, onClose, requirement }: Vie
           <div className="flex justify-between items-center text-xs text-slate-600">
             <span>Item: <strong>{requirement.commodity}</strong></span>
             <span>Total Procured: <strong className="text-blue-600">
-              {linkedPurchases.reduce((sum, p) => sum + p.gross_weight, 0)} {requirement.unit || commodities.find(c => c.name === requirement.commodity)?.unit || 'Qtl'}
+              {linkedPurchases.reduce((sum, p) => sum + p.gross_weight, 0)} {requirement.unit || commodities.find(c => c.name === requirement.commodity)?.unit || 'Kg'}
             </strong></span>
           </div>
         </div>

@@ -268,7 +268,8 @@ export default function AgentProfilePage() {
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {agentReqs.map((req: any) => {
-                        const reqUnit = req.unit || commodities?.find((c: any) => c.name === req.commodity)?.unit || 'Qtl';
+                        const commData = commodities?.find((c: any) => c.name === req.commodity);
+                        const reqUnit = (req.unit && req.unit !== 'Qtl' && req.unit !== 'Quintal') ? req.unit : (commData?.unit && commData.unit !== 'Qtl' && commData.unit !== 'Quintal' ? commData.unit : 'Kg');
                         const procured = getProcuredQuantity(req.id, reqUnit);
                         const dispatched = getDispatchedQuantity(req.id, reqUnit);
                         const waste = getWasteQuantity(req.id, reqUnit);
@@ -290,10 +291,10 @@ export default function AgentProfilePage() {
                             <td className="px-4 py-3">
                               <div className="flex flex-col gap-1">
                                 <div className="text-[12px] font-semibold text-slate-500">
-                                  Target: <span className="text-slate-800 font-bold">{req.required_quantity} {req.unit}</span>
+                                  Target: <span className="text-slate-800 font-bold">{req.required_quantity} {reqUnit}</span>
                                 </div>
                                 <div className="text-[12px] font-semibold text-slate-500">
-                                  Fulfilled: <span className="text-blue-600 font-bold">{procured} {req.unit}</span>
+                                  Fulfilled: <span className="text-blue-600 font-bold">{procured} {reqUnit}</span>
                                 </div>
                                 {procured > req.required_quantity && (
                                   <div className="text-[11px] font-bold text-amber-500 bg-amber-50 px-2 py-0.5 rounded-md inline-block w-max mt-0.5 border border-amber-100">
@@ -307,12 +308,12 @@ export default function AgentProfilePage() {
                             <td className="px-4 py-3">
                               <div className="flex flex-col gap-1">
                                 <div className="text-[12px] font-semibold text-slate-500">
-                                  Dispatched: <span className="text-emerald-600 font-bold">{dispatched} {req.unit}</span>
+                                  Dispatched: <span className="text-emerald-600 font-bold">{dispatched} {reqUnit}</span>
                                 </div>
                                 <div className="text-[12px] font-semibold text-slate-500 flex items-center gap-1.5">
                                   Available: 
                                   <span className={`font-black ${available > 0 ? "text-indigo-600 bg-indigo-50 px-1.5 rounded" : "text-slate-700"}`}>
-                                    {available > 0 ? available.toFixed(2) : 0} {req.unit}
+                                    {available > 0 ? available.toFixed(2) : 0} {reqUnit}
                                   </span>
                                 </div>
                               </div>
@@ -402,7 +403,14 @@ export default function AgentProfilePage() {
                         <tr key={entry.id} className="hover:bg-slate-50/80 transition-colors">
                           <td className="px-4 py-3">
                             <div className="text-[12px] font-bold text-slate-800">{new Date(entry.date).toLocaleDateString()}</div>
-                            <div className="text-[11px] font-medium text-slate-500 mt-0.5">{entry.type}</div>
+                            <div className="text-[11px] font-medium text-slate-500 mt-0.5 flex items-center gap-1.5">
+                              <span>{entry.type}</span>
+                              {entry.created_at && (
+                                <span className="text-[10px] text-slate-400 font-semibold">
+                                  • {new Date(entry.created_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td className="px-4 py-3">
                             <div className="text-[12px] font-medium text-slate-600 whitespace-normal break-words max-w-[200px] leading-snug">
@@ -439,7 +447,8 @@ export default function AgentProfilePage() {
           requirement={selectedReq}
           availableQty={
             (() => {
-              const reqUnit = selectedReq.unit || commodities?.find((c: any) => c.name === selectedReq.commodity)?.unit || 'Qtl';
+              const commData = commodities?.find((c: any) => c.name === selectedReq.commodity);
+              const reqUnit = (selectedReq.unit && selectedReq.unit !== 'Qtl' && selectedReq.unit !== 'Quintal') ? selectedReq.unit : (commData?.unit && commData.unit !== 'Qtl' && commData.unit !== 'Quintal' ? commData.unit : 'Kg');
               return getProcuredQuantity(selectedReq.id, reqUnit) - 
                      getDispatchedQuantity(selectedReq.id, reqUnit) - 
                      getWasteQuantity(selectedReq.id, reqUnit);

@@ -74,7 +74,7 @@ export default function ViewDispatchesModal({ isOpen, onClose, requirement }: Vi
       pdf.addImage(dataUrl, 'JPEG', 0, 0, pdfWidth, pdfHeight);
       const pdfBlob = pdf.output('blob');
       const file = new File([pdfBlob], `${invoiceNo}.pdf`, { type: 'application/pdf' });
-      const textMessage = `Hello ${agentName},\n\nPlease find the attached Dispatch Invoice (${invoiceNo}) for ${printDispatch.quantity} ${requirement?.unit || commodities?.find((c:any) => c.name === requirement?.commodity)?.unit || 'Qtl'} of ${requirement?.commodity || ''}.`;
+      const textMessage = `Hello ${agentName},\n\nPlease find the attached Dispatch Invoice (${invoiceNo}) for ${printDispatch.quantity} ${requirement?.unit || commodities?.find((c:any) => c.name === requirement?.commodity)?.unit || 'Kg'} of ${requirement?.commodity || ''}.`;
 
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({
@@ -170,7 +170,7 @@ export default function ViewDispatchesModal({ isOpen, onClose, requirement }: Vi
                   commodity={requirement?.commodity || ''}
                   quantity={printDispatch.quantity}
                   rate={printDispatch.rate}
-                  unit={requirement?.unit || commodities?.find(c => c.name === requirement?.commodity)?.unit || 'Qtl'}
+                  unit={requirement?.unit || commodities?.find(c => c.name === requirement?.commodity)?.unit || 'Kg'}
                   freightCost={printDispatch.freight_cost || 0}
                   bags={printDispatch.bags}
                   brokerName={printDispatch.broker_name}
@@ -192,7 +192,7 @@ export default function ViewDispatchesModal({ isOpen, onClose, requirement }: Vi
               <div className="flex justify-between items-center text-xs text-slate-600">
                 <span>Item: <strong>{requirement.commodity}</strong></span>
                 <span>Total Dispatched: <strong className="text-blue-600">
-                  {dispatches.reduce((sum, d) => sum + d.quantity, 0)} {requirement.unit || commodities?.find(c => c.name === requirement.commodity)?.unit || 'Qtl'}
+                  {dispatches.reduce((sum, d) => sum + d.quantity, 0)} {requirement.unit || commodities?.find(c => c.name === requirement.commodity)?.unit || 'Kg'}
                 </strong></span>
               </div>
             </div>

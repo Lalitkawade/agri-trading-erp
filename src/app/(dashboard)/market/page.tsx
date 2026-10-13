@@ -75,18 +75,19 @@ export default function MarketFeesPage() {
   };
 
   return (
-    <div className="w-full max-w-7xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+    <div className="w-full space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-[#E7EAF0] pb-4 mb-6 min-h-[58px]">
         <div>
-          <h1 className="text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight">Market APMC Fees</h1>
-          <p className="text-sm text-slate-500 font-medium mt-1">Manage and pay Krushi Utpanna Bazar Samiti fees from Agent Commissions.</p>
+          <h1 className="text-[26px] sm:text-[28px] font-black text-[#0F172A] tracking-tight">Market APMC Fees</h1>
+          <p className="text-[#64748B] text-[13px] font-medium mt-1">Manage and pay Krushi Utpanna Bazar Samiti fees from Agent Commissions.</p>
         </div>
-        <div>
+        <div className="flex items-center gap-2">
+          <label className="text-[13px] font-semibold text-[#64748B] whitespace-nowrap">Filter Month:</label>
           <input 
             type="month"
             value={selectedMonth}
             onChange={handleMonthChange}
-            className="px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 font-bold shadow-sm focus:ring-2 focus:ring-indigo-500 outline-none cursor-pointer"
+            className="border border-[#E2E8F0] rounded-[8px] px-3 py-1.5 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition-shadow text-[13px] text-[#0F172A] bg-white h-[36px]"
           />
         </div>
       </div>

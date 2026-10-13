@@ -147,14 +147,14 @@ export default function NewPurchaseModal({ isOpen, onClose }: NewPurchaseModalPr
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* Section 1: Farmer & Location */}
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
-            <div className="flex justify-between items-center mb-4">
+            <div className="flex justify-between items-center h-8 mb-3">
               <h2 className="text-sm font-bold text-slate-800 flex items-center gap-2">
                 Farmer & Location
               </h2>
               <button
                 type="button"
                 onClick={() => setShowAddFarmerModal(true)}
-                className="text-blue-600 hover:text-blue-700 text-xs font-bold flex items-center gap-1 bg-white border border-blue-200 px-2.5 py-1.5 rounded-md transition-colors"
+                className="text-blue-600 hover:text-blue-700 text-xs font-bold flex items-center gap-1 bg-white border border-blue-200 px-2.5 py-1 rounded-md transition-colors h-7 shrink-0"
               >
                 + Quick Add
               </button>
@@ -164,10 +164,16 @@ export default function NewPurchaseModal({ isOpen, onClose }: NewPurchaseModalPr
               <CustomDropdown
                 value={selectedFarmerId}
                 onChange={setSelectedFarmerId}
+                searchable={true}
+                searchPlaceholder="Search farmer or village..."
                 placeholder="-- Choose a Farmer --"
                 options={[
                   { value: "", label: "-- Choose a Farmer --" },
-                  ...farmers.map(f => ({ value: f.id, label: `${f.name} (${f.village})` }))
+                  ...farmers.map(f => ({ 
+                    value: f.id, 
+                    label: f.name,
+                    sublabel: f.village ? `Village: ${f.village}${f.phone ? ` • 📞 ${f.phone}` : ''}` : undefined
+                  }))
                 ]}
               />
             </div>
@@ -175,9 +181,11 @@ export default function NewPurchaseModal({ isOpen, onClose }: NewPurchaseModalPr
 
           {/* Section 2: Commodity & Agent Link */}
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
-            <h2 className="text-sm font-bold text-slate-800 mb-3 flex items-center gap-2">
-              Item & Requirement
-            </h2>
+            <div className="flex justify-between items-center h-8 mb-3">
+              <h2 className="text-sm font-bold text-slate-800 flex items-center gap-2">
+                Item & Requirement
+              </h2>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Commodity</label>
@@ -202,19 +210,24 @@ export default function NewPurchaseModal({ isOpen, onClose }: NewPurchaseModalPr
                     const req = agentRequirements.find((r: any) => r.id === val);
                     if (req) setCommodity(req.commodity);
                   }}
-                  placeholder="-- No Requirement --"
+                  searchable={true}
+                  searchPlaceholder="Search by Agent name or commodity..."
+                  placeholder="-- Select Agent / Requirement --"
                   options={[
                     { value: "", label: "-- No Requirement --" },
                     ...agentRequirements.filter((req: any) => req.status !== 'Completed').map((req: any) => {
                       const agent = agents.find((a: any) => a.id === req.agent_id);
                       const commData = commodities.find((c: any) => c.name === req.commodity);
-                      const reqUnit = req.unit || (commData ? commData.unit : 'Qtl');
+                      const reqUnit = (req.unit && req.unit !== 'Qtl' && req.unit !== 'Quintal') ? req.unit : (commData?.unit && commData.unit !== 'Qtl' && commData.unit !== 'Quintal' ? commData.unit : 'Kg');
                       const allPurchases = purchases || [];
-                      const procuredQty = allPurchases.filter((p: any) => p.agent_requirement_id === req.id).reduce((sum: number, p: any) => sum + normalizeWeight(p.gross_weight, p.unit || 'Qtl', reqUnit), 0);
+                      const procuredQty = allPurchases.filter((p: any) => p.agent_requirement_id === req.id).reduce((sum: number, p: any) => sum + normalizeWeight(p.gross_weight, p.unit || 'Kg', reqUnit), 0);
                       const remaining = Math.max(0, req.required_quantity - procuredQty);
+                      const agentName = agent?.name || 'Unknown Agent';
+                      const locationStr = agent?.location ? ` (${agent.location})` : '';
                       return {
                         value: req.id,
-                        label: `${agent?.name} • ${req.commodity} • Need: ${remaining.toFixed(2)} ${reqUnit} (Ordered: ${req.required_quantity} ${reqUnit})`
+                        label: `${agentName}${locationStr} — ${req.commodity}`,
+                        sublabel: `Need: ${remaining.toLocaleString()} ${reqUnit} • Target: ${Number(req.required_quantity).toLocaleString()} ${reqUnit}${agent?.phone ? ` • 📞 ${agent.phone}` : ''}`
                       };
                     })
                   ]}
@@ -225,9 +238,9 @@ export default function NewPurchaseModal({ isOpen, onClose }: NewPurchaseModalPr
               const req = agentRequirements.find((r: any) => r.id === agentRequirementId);
               if (!req) return null;
               const commData = req ? commodities.find((c: any) => c.name === req.commodity) : null;
-              const reqUnit = req ? (req.unit || (commData ? commData.unit : 'Qtl')) : 'Qtl';
+              const reqUnit = req ? ((req.unit && req.unit !== 'Qtl' && req.unit !== 'Quintal') ? req.unit : (commData?.unit && commData.unit !== 'Qtl' && commData.unit !== 'Quintal' ? commData.unit : 'Kg')) : 'Kg';
               const allPurchases = purchases || [];
-              const procuredQty = allPurchases.filter((p: any) => p.agent_requirement_id === agentRequirementId).reduce((sum: number, p: any) => sum + normalizeWeight(p.gross_weight, p.unit || 'Qtl', reqUnit), 0);
+              const procuredQty = allPurchases.filter((p: any) => p.agent_requirement_id === agentRequirementId).reduce((sum: number, p: any) => sum + normalizeWeight(p.gross_weight, p.unit || 'Kg', reqUnit), 0);
               const remaining = Math.max(0, req.required_quantity - procuredQty);
               const willProcure = normalizeWeight(Number(grossWeight) || 0, unit, reqUnit);
               const newRemaining = Math.max(0, remaining - willProcure);
@@ -254,9 +267,11 @@ export default function NewPurchaseModal({ isOpen, onClose }: NewPurchaseModalPr
 
         {/* Section 3: Weights & Pricing */}
         <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
-          <h2 className="text-sm font-bold text-slate-800 mb-3 flex items-center gap-2">
-            Purchase Details & Charges
-          </h2>
+          <div className="flex justify-between items-center h-8 mb-3">
+            <h2 className="text-sm font-bold text-slate-800 flex items-center gap-2">
+              Purchase Details & Charges
+            </h2>
+          </div>
           <div className="grid grid-cols-2 gap-4 mb-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1">

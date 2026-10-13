@@ -108,10 +108,10 @@ export default function TransactionsPage() {
   return (
     <div className="w-full">
       {/* Title & Actions Row */}
-      <div className="flex flex-col sm:flex-row justify-between sm:items-end gap-4 mb-6 border-b border-[#E7EAF0] pb-4">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-[#E7EAF0] pb-4 mb-6 min-h-[58px]">
         <div>
-          <h1 className="text-[28px] font-black tracking-tight text-[#0F172A] mb-1 leading-none">Purchases</h1>
-          <p className="text-[#64748B] text-[13px] font-medium leading-none">Manage purchases.</p>
+          <h1 className="text-[26px] sm:text-[28px] font-black tracking-tight text-[#0F172A]">Purchases</h1>
+          <p className="text-[#64748B] text-[13px] font-medium mt-1">Manage and audit farmer procurement purchases.</p>
         </div>
 
         <div className="flex items-center gap-3 flex-wrap">

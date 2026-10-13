@@ -70,17 +70,17 @@ export default function ExpensesPage() {
 
   return (
     <div className="w-full">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-[#E7EAF0] pb-4 mb-6 min-h-[58px]">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Shop Operating Expenses Audit</h1>
-          <p className="text-slate-500 mt-1">Audit daily store operational costs and administrative cash outflows</p>
+          <h1 className="text-[26px] sm:text-[28px] font-black text-[#0F172A] tracking-tight">Shop Operating Expenses</h1>
+          <p className="text-[#64748B] text-[13px] font-medium mt-1">Audit daily store operational costs and administrative cash outflows.</p>
         </div>
         <button 
           onClick={() => setIsModalOpen(true)} 
-          className="bg-green-600 hover:bg-green-700 text-white text-sm px-5 py-2.5 rounded-lg font-bold transition-all shadow-md flex items-center gap-2"
+          className="bg-green-600 hover:bg-green-700 text-white text-[13px] sm:text-[14px] px-4 py-2.5 rounded-xl font-bold transition-all shadow-sm flex items-center gap-2 hover:shadow shrink-0"
         >
-          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
-          Log New Expense Entry
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+          + Log Expense Entry
         </button>
       </div>
 

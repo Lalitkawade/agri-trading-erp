@@ -34,12 +34,10 @@ export default function DispatchOrderModal({ isOpen, onClose, requirement, avail
   const [showBill, setShowBill] = useState(false);
   const [shouldPrint, setShouldPrint] = useState(true);
 
-  if (!requirement) return null;
-
-  const maxDispatchable = availableQty;
-
-  const commData = commodities.find((c: any) => c.name === requirement.commodity);
-  const reqUnit = commData ? commData.unit : 'Qtl';
+  const commData = requirement ? commodities.find((c: any) => c.name === requirement.commodity) : null;
+  const reqUnit = (requirement?.unit && requirement.unit !== 'Qtl' && requirement.unit !== 'Quintal') 
+    ? requirement.unit 
+    : (commData?.unit && commData.unit !== 'Qtl' && commData.unit !== 'Quintal' ? commData.unit : 'Kg');
 
   const normalizeWeight = (weight: number, fromUnit: string, toUnit: string) => {
     if (!weight) return 0;
@@ -53,10 +51,10 @@ export default function DispatchOrderModal({ isOpen, onClose, requirement, avail
     return weightInKg;
   };
 
-  const reqPurchases = purchases.filter((p: any) => p.agent_requirement_id === requirement.id);
+  const reqPurchases = requirement ? purchases.filter((p: any) => p.agent_requirement_id === requirement.id) : [];
   const totalProcuredQty = reqPurchases.reduce((sum: number, p: any) => {
     let wasteInUnit = normalizeWeight(Number(p.expected_waste) || 0, 'Kg', reqUnit);
-    let grossInUnit = normalizeWeight(Number(p.gross_weight) || 0, p.unit || 'Qtl', reqUnit);
+    let grossInUnit = normalizeWeight(Number(p.gross_weight) || 0, p.unit || 'Kg', reqUnit);
     return sum + grossInUnit - wasteInUnit;
   }, 0);
   const totalCost = reqPurchases.reduce((sum: number, p: any) => sum + (Number(p.net_purchase_amount) || Number(p.total_amount) || 0), 0);
@@ -87,6 +85,10 @@ export default function DispatchOrderModal({ isOpen, onClose, requirement, avail
       setAgentCommission(Number(((dispatchValue * Number(agentCommissionPercent)) / 100).toFixed(2)));
     }
   }, [dispatchValue]);
+
+  if (!isOpen || !requirement) return null;
+
+  const maxDispatchable = availableQty;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

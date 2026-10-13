@@ -115,20 +115,20 @@ export default function CommoditiesPage() {
 
   return (
     <div className="w-full">
-      <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 mb-8">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-[#E7EAF0] pb-4 mb-6 min-h-[58px]">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900 tracking-tight">Commodities</h1>
-          <p className="text-gray-500 mt-1">Manage all your agricultural products and track inventory units.</p>
+          <h1 className="text-[26px] sm:text-[28px] font-black text-[#0F172A] tracking-tight">Commodities</h1>
+          <p className="text-[#64748B] text-[13px] font-medium mt-1">Manage all your agricultural products and track inventory units.</p>
         </div>
         <button 
           onClick={() => {
             setEditingCommodity(null);
             setIsModalOpen(true);
           }} 
-          className="bg-[#16A34A] hover:bg-green-700 text-white text-[14px] px-4 py-2 rounded-[10px] font-medium transition-all shadow-sm flex items-center gap-2 whitespace-nowrap"
+          className="bg-[#16A34A] hover:bg-green-700 text-white text-[13px] sm:text-[14px] px-4 py-2.5 rounded-xl font-bold transition-all shadow-sm flex items-center gap-2 hover:shadow whitespace-nowrap"
         >
-          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-          Add Commodity
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+          + Add Commodity
         </button>
       </div>
 

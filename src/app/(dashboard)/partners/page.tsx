@@ -47,14 +47,14 @@ export default function PartnersPage() {
 
   return (
     <div className="w-full">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-[#E7EAF0] pb-4 mb-6 min-h-[58px]">
         <div>
-          <h1 className="text-[28px] font-bold text-[#0F172A] tracking-tight">Partners</h1>
-          <p className="text-[14px] text-[#64748B] mt-0.5">Manage your farmers, third-party agents, and direct customers.</p>
+          <h1 className="text-[26px] sm:text-[28px] font-black text-[#0F172A] tracking-tight">Partners</h1>
+          <p className="text-[#64748B] text-[13px] font-medium mt-1">Manage your farmers, third-party agents, and direct customers.</p>
         </div>
-        <div className="flex items-center min-h-[40px]">
+        <div className="flex items-center">
           {activeTab === "Farmers" && (
-            <button onClick={() => setIsFarmerModalOpen(true)} className="bg-[#16A34A] hover:bg-green-700 text-white text-[14px] px-4 py-2 rounded-[10px] font-medium transition-all shadow-sm flex items-center gap-2">
+            <button onClick={() => setIsFarmerModalOpen(true)} className="bg-[#16A34A] hover:bg-green-700 text-white text-[13px] sm:text-[14px] px-4 py-2.5 rounded-xl font-bold transition-all shadow-sm flex items-center gap-2 hover:shadow">
               + Add Farmer
             </button>
           )}
