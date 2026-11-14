@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useStore } from "@/store/StoreContext";
+import { useState, useMemo } from "react";
+import { useStore, Transaction } from "@/store/StoreContext";
 
 interface AgentReportModalProps {
   isOpen: boolean;
@@ -7,108 +7,138 @@ interface AgentReportModalProps {
   agentId: string;
 }
 
+interface StatementRow extends Transaction {
+  dr: number;
+  cr: number;
+  balance: number;
+}
+
+interface ReportPurchase {
+  agent_requirement_id?: string;
+  date: string;
+  gross_weight?: number | string;
+}
+
+interface ReportDispatch {
+  agent_requirement_id?: string;
+  date: string;
+  quantity?: number | string;
+}
+
 export default function AgentReportModal({ isOpen, onClose, agentId }: AgentReportModalProps) {
   const { agents, transactions, purchases, agentRequirements, agentDispatches } = useStore();
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   
-  if (!isOpen) return null;
-
   const agent = agents.find(a => a.id === agentId);
-  if (!agent) return null;
 
-  // Gather Agent Data
-  // `transactions` contains all ledger entries loaded globally.
-  const agentTxns = transactions.filter(t => t.entity_id === agent.id);
-  
   // Sort chronologically (oldest first) strictly as per exact time & timestamp
-  const getTimestamp = (txn: any) => {
-    if (txn.created_at) {
-      const t = new Date(txn.created_at).getTime();
-      if (!isNaN(t)) return t;
-    }
-    if (txn.date) {
-      const t = new Date(txn.date).getTime();
-      if (!isNaN(t)) return t;
-    }
-    return 0;
-  };
+  const sortedTxns = useMemo(() => {
+    if (!agent) return [];
+    const agentTxns = transactions.filter(t => t.entity_id === agent.id);
 
-  const sortedTxns = [...agentTxns].sort((a, b) => {
-    const timeA = getTimestamp(a);
-    const timeB = getTimestamp(b);
-    if (timeA !== timeB) return timeA - timeB;
-    return (a.id || "").localeCompare(b.id || "");
-  });
-
-  // Calculate Opening Balance for transactions occurring strictly before fromDate
-  let openingBalance = 0;
-  if (fromDate) {
-    sortedTxns.forEach(txn => {
-      if (txn.date < fromDate) {
-        const amtStr = txn.amount.toString().replace(/[^0-9.]/g, '');
-        const amt = Number(amtStr) || 0;
-        if (txn.type === "Sale") {
-          openingBalance -= amt; // Negative = Dr (Agent owes us)
-        } else {
-          openingBalance += amt; // Positive = Cr (Advance)
-        }
+    const getTimestamp = (txn: Transaction) => {
+      if (txn.created_at) {
+        const t = new Date(txn.created_at).getTime();
+        if (!isNaN(t)) return t;
       }
+      if (txn.date) {
+        const t = new Date(txn.date).getTime();
+        if (!isNaN(t)) return t;
+      }
+      return 0;
+    };
+
+    return [...agentTxns].sort((a, b) => {
+      const timeA = getTimestamp(a);
+      const timeB = getTimestamp(b);
+      if (timeA !== timeB) return timeA - timeB;
+      return (a.id || "").localeCompare(b.id || "");
     });
-  }
+  }, [agent, transactions]);
 
   // Filter transactions within the selected date range
-  const filteredTxns = sortedTxns.filter(txn => {
-    if (fromDate && txn.date < fromDate) return false;
-    if (toDate && txn.date > toDate) return false;
-    return true;
-  });
-  
-  let runningBalance = openingBalance;
-  const statementRows = filteredTxns.map(txn => {
-    const amtStr = txn.amount.toString().replace(/[^0-9.]/g, '');
-    const amt = Number(amtStr) || 0;
-    
-    let dr = 0;
-    let cr = 0;
-    
-    // In our system: Sale (Dispatch to Agent) means Agent owes us (Debit).
-    // Payment / Advance means Agent paid us (Credit).
-    if (txn.type === "Sale") {
-      dr = amt;
-      runningBalance -= amt; // Negative means Debit (Agent owes us)
-    } else {
-      cr = amt;
-      runningBalance += amt; // Positive means Credit (Advance)
+  const filteredTxns = useMemo(() => {
+    return sortedTxns.filter(txn => {
+      if (fromDate && txn.date < fromDate) return false;
+      if (toDate && txn.date > toDate) return false;
+      return true;
+    });
+  }, [sortedTxns, fromDate, toDate]);
+
+  // Calculate opening balance, statement rows and running balance purely
+  const { statementRows, runningBalance, openingBalance } = useMemo(() => {
+    let opening = 0;
+    if (fromDate) {
+      for (const txn of sortedTxns) {
+        if (txn.date < fromDate) {
+          const amtStr = txn.amount.toString().replace(/[^0-9.]/g, '');
+          const amt = Number(amtStr) || 0;
+          if (txn.type === "Sale") {
+            opening -= amt; // Negative = Dr (Agent owes us)
+          } else {
+            opening += amt; // Positive = Cr (Advance)
+          }
+        }
+      }
     }
-    
+
+    let currentBalance = opening;
+    const rows: StatementRow[] = [];
+    for (const txn of filteredTxns) {
+      const amtStr = txn.amount.toString().replace(/[^0-9.]/g, '');
+      const amt = Number(amtStr) || 0;
+      
+      let dr = 0;
+      let cr = 0;
+      
+      // Sale (Dispatch to Agent) means Agent owes us (Debit).
+      // Payment / Advance means Agent paid us (Credit).
+      if (txn.type === "Sale") {
+        dr = amt;
+        currentBalance -= amt;
+      } else {
+        cr = amt;
+        currentBalance += amt;
+      }
+      
+      rows.push({
+        ...txn,
+        dr,
+        cr,
+        balance: currentBalance
+      });
+    }
+
     return {
-      ...txn,
-      dr,
-      cr,
-      balance: runningBalance
+      statementRows: rows,
+      runningBalance: currentBalance,
+      openingBalance: opening
     };
-  });
-  
-  const agentReqs = agentRequirements.filter(r => r.agent_id === agentId);
-  
-  let totalProcured = 0;
-  let totalDispatched = 0;
+  }, [sortedTxns, filteredTxns, fromDate]);
 
-  agentReqs.forEach(req => {
-    const procured = purchases
-      .filter((p: any) => p.agent_requirement_id === req.id && (!fromDate || p.date >= fromDate) && (!toDate || p.date <= toDate))
-      .reduce((sum, p) => sum + Number(p.gross_weight || 0), 0);
-    const dispatched = agentDispatches
-      .filter((d: any) => d.agent_requirement_id === req.id && (!fromDate || d.date >= fromDate) && (!toDate || d.date <= toDate))
-      .reduce((sum, d) => sum + Number(d.quantity || 0), 0);
-    
-    totalProcured += procured;
-    totalDispatched += dispatched;
-  });
+  const { totalProcured, totalDispatched } = useMemo(() => {
+    const agentReqs = agentRequirements.filter(r => r.agent_id === agentId);
+    let procuredSum = 0;
+    let dispatchedSum = 0;
 
-  const totalAvailableStock = totalProcured - totalDispatched;
-  
+    agentReqs.forEach(req => {
+      const procured = (purchases as ReportPurchase[])
+        .filter(p => p.agent_requirement_id === req.id && (!fromDate || p.date >= fromDate) && (!toDate || p.date <= toDate))
+        .reduce((sum, p) => sum + Number(p.gross_weight || 0), 0);
+      const dispatched = (agentDispatches as ReportDispatch[])
+        .filter(d => d.agent_requirement_id === req.id && (!fromDate || d.date >= fromDate) && (!toDate || d.date <= toDate))
+        .reduce((sum, d) => sum + Number(d.quantity || 0), 0);
+      
+      procuredSum += procured;
+      dispatchedSum += dispatched;
+    });
+
+    return { totalProcured: procuredSum, totalDispatched: dispatchedSum };
+  }, [agentRequirements, agentId, purchases, agentDispatches, fromDate, toDate]);
+
+  if (!isOpen || !agent) return null;
+
   const handlePrint = () => {
     window.print();
   };
@@ -342,13 +372,12 @@ export default function AgentReportModal({ isOpen, onClose, agentId }: AgentRepo
                       {statementRows.map((txn, idx) => {
                         const balAbs = Math.abs(txn.balance);
                         const isDr = txn.balance < 0;
-                        const isCr = txn.balance > 0;
                         const isZero = txn.balance === 0;
                         const formattedDate = new Date(txn.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
                         const formattedTime = txn.created_at ? new Date(txn.created_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }) : null;
 
                         return (
-                          <tr key={idx} className="hover:bg-slate-50 transition-colors">
+                          <tr key={txn.id || idx} className="hover:bg-slate-50 transition-colors">
                             <td className="py-1.5 px-2.5 text-[11px] whitespace-nowrap">
                               <div className="font-bold text-slate-800">{formattedDate}</div>
                               {formattedTime && (
@@ -371,10 +400,10 @@ export default function AgentReportModal({ isOpen, onClose, agentId }: AgentRepo
                                 </span>
                                 <span className="text-slate-700 font-medium">
                                   {txn.type === 'Sale'
-                                    ? ((txn as any).description && !(txn as any).description.toLowerCase().includes('procurement')
-                                        ? (txn as any).description
+                                    ? (txn.description && !txn.description.toLowerCase().includes('procurement')
+                                        ? txn.description
                                         : 'Goods Dispatched against Order')
-                                    : ((txn as any).description || 'Payment Received')}
+                                    : (txn.description || 'Payment Received')}
                                 </span>
                               </div>
                             </td>
