@@ -458,7 +458,9 @@ export default function AgentReportModal({ isOpen, onClose, agentId }: AgentRepo
             left: 0;
             top: 0;
             width: 100%;
-            padding: 20px;
+            padding: 16px;
+            page-break-after: avoid;
+            break-after: avoid;
           }
           .print\\:hidden {
             display: none !important;
@@ -468,6 +470,10 @@ export default function AgentReportModal({ isOpen, onClose, agentId }: AgentRepo
           }
           .print\\:block {
             display: block !important;
+          }
+          @page {
+            size: A4 portrait;
+            margin: 8mm;
           }
         }
       `}} />

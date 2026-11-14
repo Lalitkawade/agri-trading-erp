@@ -14,6 +14,7 @@ interface DispatchChallanLayoutProps {
   unit: string;
   freightCost: number;
   rate?: number;
+  wasteKg?: number | "";
   bags?: number | "";
   brokerName?: string;
   vehicleOwner?: string;
@@ -22,7 +23,7 @@ interface DispatchChallanLayoutProps {
   licenseNo?: string;
   extraCharges?: {name: string, amount: number}[];
   agentCommission?: number;
-  singleCopy?: "ORIGINAL FOR BUYER" | "DUPLICATE FOR OFFICE";
+  singleCopy?: "ORIGINAL FOR BUYER" | "DUPLICATE FOR OFFICE" | "BOTH" | boolean;
 }
 
 export default function DispatchChallanLayout({
@@ -38,6 +39,7 @@ export default function DispatchChallanLayout({
   unit,
   freightCost,
   rate = 0,
+  wasteKg = 0,
   bags,
   brokerName,
   vehicleOwner,
@@ -46,17 +48,27 @@ export default function DispatchChallanLayout({
   licenseNo,
   extraCharges = [],
   agentCommission = 0,
-  singleCopy
+  singleCopy = "ORIGINAL FOR BUYER"
 }: DispatchChallanLayoutProps) {
   const formattedDate = new Date(date).toLocaleDateString("en-GB", { day: '2-digit', month: '2-digit', year: 'numeric' });
   const formattedFreight = (Number(freightCost) || 0).toFixed(2);
   const subTotal = (Number(quantity) || 0) * rate;
+
+  const numWasteKg = Number(wasteKg) || 0;
+  let wasteQtyInUnit = numWasteKg;
+  if (unit === 'Qtl' || unit === 'Quintal') {
+    wasteQtyInUnit = numWasteKg / 100;
+  } else if (unit === 'Tonn' || unit === 'Ton') {
+    wasteQtyInUnit = numWasteKg / 1000;
+  }
+  const wasteAmount = numWasteKg > 0 && rate > 0 ? wasteQtyInUnit * rate : 0;
+
   const totalExtraCharges = extraCharges.reduce((acc, charge) => acc + (Number(charge.amount) || 0), 0);
-  const grandTotal = subTotal + totalExtraCharges + (Number(freightCost) || 0) + Number(agentCommission);
+  const grandTotal = subTotal + wasteAmount + totalExtraCharges + (Number(freightCost) || 0) + Number(agentCommission);
   const formattedGrandTotal = grandTotal.toFixed(2);
 
   const InvoiceCopy = ({ type }: { type: 'ORIGINAL FOR BUYER' | 'DUPLICATE FOR OFFICE' }) => (
-    <div className="bg-white shadow-2xl print:shadow-none shrink-0 p-3 border border-black w-[195mm] h-[132mm] relative text-black flex flex-col mx-auto leading-tight">
+    <div className="bg-white shadow-2xl print:shadow-none shrink-0 p-3 border border-black w-[195mm] h-[132mm] relative text-black flex flex-col mx-auto leading-tight print:break-inside-avoid print:page-break-inside-avoid">
       <div className="flex items-center justify-between border-b border-black pb-1 mb-1.5 shrink-0">
         <div className="w-[60px] h-[60px] shrink-0 ml-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -145,6 +157,18 @@ export default function DispatchChallanLayout({
                 <div className="p-1 text-right w-16">{rate > 0 ? rate.toFixed(2) : ""}</div>
                 <div className="p-1 text-right w-20">{rate > 0 ? subTotal.toFixed(2) : ""}</div>
               </div>
+              {wasteAmount > 0 && (
+                <div className="flex border-b border-gray-300 text-slate-800">
+                  <div className="p-1 text-center w-8">2</div>
+                  <div className="p-1 flex-1 font-semibold italic">Waste / Sorting Loss ({commodity})</div>
+                  <div className="p-1 text-center w-12"></div>
+                  <div className="p-1 text-center w-12"></div>
+                  <div className="p-1 text-right w-10">-</div>
+                  <div className="p-1 text-right w-16 font-semibold whitespace-nowrap">{numWasteKg} Kg</div>
+                  <div className="p-1 text-right w-16">{rate > 0 ? rate.toFixed(2) : ""}</div>
+                  <div className="p-1 text-right w-20 font-semibold">{rate > 0 ? wasteAmount.toFixed(2) : ""}</div>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -176,6 +200,12 @@ export default function DispatchChallanLayout({
               <span className="font-bold">Sub Total:</span>
               <span>₹ {subTotal.toFixed(2)}</span>
             </div>
+            {wasteAmount > 0 && (
+              <div className="flex justify-between border-b border-black pb-0.5 mb-0.5 text-slate-900">
+                <span className="font-bold">Waste Cost ({numWasteKg} Kg):</span>
+                <span className="font-semibold">₹ {wasteAmount.toFixed(2)}</span>
+              </div>
+            )}
             <div className="flex justify-between border-b border-black pb-0.5 mb-0.5">
               <span className="font-bold">Freight (To Pay):</span>
               <span>₹ {formattedFreight}</span>
@@ -214,18 +244,22 @@ export default function DispatchChallanLayout({
     </div>
   );
 
+  const isBoth = singleCopy === "BOTH" || singleCopy === false;
+  const showOriginal = isBoth || singleCopy === "ORIGINAL FOR BUYER" || !singleCopy;
+  const showDuplicate = isBoth || singleCopy === "DUPLICATE FOR OFFICE";
+
   return (
-    <div className="flex flex-col gap-12">
-      {(!singleCopy || singleCopy === "ORIGINAL FOR BUYER") && (
+    <div className={`flex flex-col ${isBoth ? 'gap-6 print:gap-3' : 'gap-0'} items-center print:m-0`}>
+      {showOriginal && (
         <InvoiceCopy type="ORIGINAL FOR BUYER" />
       )}
       {/* Separation Line */}
-      {!singleCopy && (
-        <div className="w-full flex items-center justify-center my-0 text-black font-bold text-[9px] print:hidden">
+      {isBoth && (
+        <div className="w-full flex items-center justify-center my-1 print:my-0 text-black font-bold text-[9px] print:hidden">
           <span className="px-2">✂ - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - ✂</span>
         </div>
       )}
-      {(!singleCopy || singleCopy === "DUPLICATE FOR OFFICE") && (
+      {showDuplicate && (
         <InvoiceCopy type="DUPLICATE FOR OFFICE" />
       )}
     </div>

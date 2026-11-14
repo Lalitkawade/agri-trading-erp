@@ -1,9 +1,8 @@
 "use client";
 
 import { useStore } from "@/store/StoreContext";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter, useParams } from "next/navigation";
-import { supabase } from "@/utils/supabase/client";
 
 import DispatchOrderModal from "@/components/modals/DispatchOrderModal";
 import ViewPurchasesModal from "@/components/modals/ViewPurchasesModal";
@@ -17,9 +16,7 @@ export default function AgentProfilePage() {
   const params = useParams();
   const id = params?.id as string;
   
-  const { agents, agentRequirements, deleteAgentRequirement, purchases, agentDispatches, commodities, loading } = useStore();
-  const [ledgerEntries, setLedgerEntries] = useState<any[]>([]);
-  const [loadingLedger, setLoadingLedger] = useState(true);
+  const { agents, agentRequirements, purchases, agentDispatches, commodities, loading } = useStore();
 
   const [selectedReq, setSelectedReq] = useState<any>(null);
   const [isDispatchModalOpen, setIsDispatchModalOpen] = useState(false);
@@ -30,25 +27,6 @@ export default function AgentProfilePage() {
   const [isNewOrderModalOpen, setIsNewOrderModalOpen] = useState(false);
 
   const agent = agents.find((a) => a.id === id);
-
-  useEffect(() => {
-    async function fetchLedger() {
-      if (!agent) return;
-      setLoadingLedger(true);
-      const { data, error } = await supabase
-        .from("ledger_entries")
-        .select("*")
-        .eq("entity_id", agent.id)
-        .order("created_at", { ascending: false })
-        .limit(20);
-      
-      if (!error && data) {
-        setLedgerEntries(data);
-      }
-      setLoadingLedger(false);
-    }
-    fetchLedger();
-  }, [agent]);
 
   if (loading) {
     return (
@@ -233,12 +211,9 @@ export default function AgentProfilePage() {
         </div>
       </div>
 
-      {/* Main Content Grid */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-8">
-        
-        {/* Left Column: Orders */}
-        <div className="xl:col-span-8 space-y-6">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden">
+      {/* Main Content: Orders */}
+      <div className="space-y-6">
+        <div className="bg-white rounded-3xl border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden">
             <div className="px-6 py-5 border-b border-slate-200 bg-white flex justify-between items-center">
               <div>
                 <h3 className="font-extrabold text-slate-900 text-lg tracking-tight">Active Orders & Stock</h3>
@@ -332,27 +307,33 @@ export default function AgentProfilePage() {
 
                             {/* Actions */}
                             <td className="px-4 py-3 text-center">
-                              <div className="flex justify-center gap-2">
-                                <button title="Dispatch" onClick={() => { setSelectedReq(req); setIsDispatchModalOpen(true); }} className="w-9 h-9 bg-emerald-50 hover:bg-emerald-500 text-emerald-600 hover:text-white rounded-xl flex items-center justify-center transition-all shadow-sm border border-emerald-100 hover:border-emerald-600">
-                                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><rect x="1" y="3" width="15" height="13"></rect><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon><circle cx="5.5" cy="18.5" r="2.5"></circle><circle cx="18.5" cy="18.5" r="2.5"></circle></svg>
+                              <div className="flex items-center justify-center gap-2">
+                                <button
+                                  type="button"
+                                  title="Dispatch Goods / Send Stock to Agent"
+                                  onClick={() => { setSelectedReq(req); setIsDispatchModalOpen(true); }}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white rounded-xl text-xs font-bold transition-all shadow-sm border border-emerald-200 hover:border-emerald-600 shrink-0"
+                                >
+                                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><rect x="1" y="3" width="15" height="13"></rect><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon><circle cx="5.5" cy="18.5" r="2.5"></circle><circle cx="18.5" cy="18.5" r="2.5"></circle></svg>
+                                  <span>+ Dispatch</span>
                                 </button>
-                                <button title="View Purchases" onClick={() => { setSelectedReq(req); setIsViewPurchasesModalOpen(true); }} className="w-9 h-9 bg-white hover:bg-slate-800 text-slate-600 hover:text-white border border-slate-200 hover:border-slate-800 rounded-xl flex items-center justify-center transition-all shadow-sm">
-                                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
+                                <button
+                                  type="button"
+                                  title="View Purchase Records from Farmers"
+                                  onClick={() => { setSelectedReq(req); setIsViewPurchasesModalOpen(true); }}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-800 text-slate-700 hover:text-white border border-slate-200 hover:border-slate-800 rounded-xl text-xs font-bold transition-all shadow-sm shrink-0"
+                                >
+                                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
+                                  <span>View Purchases</span>
                                 </button>
-                                <button title="View Dispatches" onClick={() => { setSelectedReq(req); setIsViewDispatchesModalOpen(true); }} className="w-9 h-9 bg-white hover:bg-slate-800 text-slate-600 hover:text-white border border-slate-200 hover:border-slate-800 rounded-xl flex items-center justify-center transition-all shadow-sm">
-                                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
-                                </button>
-                                <button title="Delete Order" onClick={async () => {
-                                  if (confirm(`Are you sure you want to delete order ${req.id.substring(0,5)}?`)) {
-                                    if (procured > 0 || dispatched > 0) {
-                                      alert("Cannot delete an order that already has active purchases or dispatches linked to it.");
-                                      return;
-                                    }
-                                    await deleteAgentRequirement(req.id);
-                                    alert("Order deleted successfully.");
-                                  }
-                                }} className="w-9 h-9 bg-rose-50 hover:bg-rose-500 text-rose-600 hover:text-white rounded-xl flex items-center justify-center transition-all shadow-sm border border-rose-100 hover:border-rose-600 ml-1">
-                                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>
+                                <button
+                                  type="button"
+                                  title="View Past Dispatches & Challans"
+                                  onClick={() => { setSelectedReq(req); setIsViewDispatchesModalOpen(true); }}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-800 text-slate-700 hover:text-white border border-slate-200 hover:border-slate-800 rounded-xl text-xs font-bold transition-all shadow-sm shrink-0"
+                                >
+                                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
+                                  <span>Dispatch History</span>
                                 </button>
                               </div>
                             </td>
@@ -366,78 +347,6 @@ export default function AgentProfilePage() {
             </div>
           </div>
         </div>
-
-        {/* Right Column: Ledger Statement */}
-        <div className="xl:col-span-4 space-y-6">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden flex flex-col h-[650px]">
-            <div className="px-6 py-5 border-b border-slate-200 bg-white flex justify-between items-center">
-              <div>
-                <h3 className="font-extrabold text-slate-900 text-lg tracking-tight">Ledger Timeline</h3>
-                <p className="text-xs font-medium text-slate-500 mt-0.5">Recent financial activity</p>
-              </div>
-              <button onClick={() => router.push('/partners')} className="w-8 h-8 rounded-full bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center transition-colors border border-slate-200">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
-              </button>
-            </div>
-            
-            <div className="flex-1 overflow-y-auto p-4 bg-slate-50/50">
-              {loadingLedger ? (
-                <div className="flex justify-center p-8">
-                   <div className="w-6 h-6 border-2 border-indigo-200 border-t-indigo-600 rounded-full animate-spin"></div>
-                </div>
-              ) : ledgerEntries.length === 0 ? (
-                <div className="p-8 text-center text-slate-400 font-medium text-sm">No recent transactions.</div>
-              ) : (
-                <table className="w-full text-left whitespace-nowrap">
-                  <thead className="bg-[#F8FAFC] border-b border-slate-200 sticky top-0 z-10">
-                    <tr>
-                      <th className="px-4 py-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Date & Type</th>
-                      <th className="px-4 py-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Particulars</th>
-                      <th className="px-4 py-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest text-right">Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {ledgerEntries.map((entry) => {
-                      const isPositive = entry.type === "Settlement" || entry.type === "Payment";
-                      return (
-                        <tr key={entry.id} className="hover:bg-slate-50/80 transition-colors">
-                          <td className="px-4 py-3">
-                            <div className="text-[12px] font-bold text-slate-800">{new Date(entry.date).toLocaleDateString()}</div>
-                            <div className="text-[11px] font-medium text-slate-500 mt-0.5 flex items-center gap-1.5">
-                              <span>{entry.type}</span>
-                              {entry.created_at && (
-                                <span className="text-[10px] text-slate-400 font-semibold">
-                                  • {new Date(entry.created_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3">
-                            <div className="text-[12px] font-medium text-slate-600 whitespace-normal break-words max-w-[200px] leading-snug">
-                              {entry.description || '-'}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <span className={`inline-flex items-center gap-1 font-black text-[13px] ${isPositive ? "text-emerald-600" : "text-rose-500"}`}>
-                              {isPositive ? (
-                                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>
-                              ) : (
-                                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><polyline points="19 12 12 19 5 12"></polyline></svg>
-                              )}
-                              ₹{Number(entry.amount).toLocaleString()}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          </div>
-        </div>
-
-      </div>
       
       {/* Modals */}
       {selectedReq && (
