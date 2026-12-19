@@ -68,7 +68,7 @@ interface StoreState {
   deleteExpense: (id: string) => Promise<void>;
   commodities: Commodity[];
   addCommodity: (commodity: Commodity) => void;
-  updateCommodity: (commodity: Commodity) => Promise<void>;
+  updateCommodity: (commodity: Commodity, options?: { mergeIntoId?: string }) => Promise<{ merged: boolean }>;
   deleteCommodity: (id: string) => Promise<void>;
 
   purchases: any[];
@@ -505,17 +505,66 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setCommodities(prev => [...prev, commodity]);
   };
 
-  const updateCommodity = async (commodity: Commodity) => {
+  const updateCommodity = async (commodity: Commodity, options?: { mergeIntoId?: string }): Promise<{ merged: boolean }> => {
+    const existing = commodities.find(c => c.id === commodity.id);
+    const oldName = (existing?.name || "").trim();
+    const oldUpper = oldName.toUpperCase();
+    const newName = commodity.name.trim().toUpperCase();
+    const escapedOldPattern = oldName.replace(/[%_\\]/g, "\\$&");
+
+    const duplicateTarget = options?.mergeIntoId
+      ? commodities.find(c => c.id === options.mergeIntoId)
+      : commodities.find(c => c.id !== commodity.id && c.name.trim().toUpperCase() === newName);
+
+    const cascadeNameChange = async (targetName: string) => {
+      if (!oldName || oldUpper === targetName.trim().toUpperCase()) return;
+
+      const [purchasesRes, salesRes, reqsRes] = await Promise.all([
+        supabase.from("purchases").update({ commodity: targetName }).ilike("commodity", escapedOldPattern),
+        supabase.from("sales").update({ commodity: targetName }).ilike("commodity", escapedOldPattern),
+        supabase.from("agent_requirements").update({ commodity: targetName }).ilike("commodity", escapedOldPattern)
+      ]);
+
+      if (purchasesRes.error) throw new Error(`Failed to update purchases: ${purchasesRes.error.message}`);
+      if (salesRes.error) throw new Error(`Failed to update sales: ${salesRes.error.message}`);
+      if (reqsRes.error) throw new Error(`Failed to update agent orders: ${reqsRes.error.message}`);
+
+      setPurchases(prev => prev.map(p => (p.commodity || "").trim().toUpperCase() === oldUpper ? { ...p, commodity: targetName } : p));
+      setSales(prev => prev.map(s => (s.commodity || "").trim().toUpperCase() === oldUpper ? { ...s, commodity: targetName } : s));
+      setAgentRequirements(prev => prev.map(r => (r.commodity || "").trim().toUpperCase() === oldUpper ? { ...r, commodity: targetName } : r));
+    };
+
+    if (duplicateTarget) {
+      // Merge: move all records to existing commodity first, then remove duplicate row
+      const targetName = duplicateTarget.name.trim().toUpperCase();
+      await cascadeNameChange(targetName);
+
+      const { error: deleteError } = await supabase.from("commodities").delete().eq("id", commodity.id);
+      if (deleteError) {
+        console.error("Failed to delete merged commodity:", deleteError);
+        throw new Error(deleteError.message);
+      }
+
+      setCommodities(prev => prev.filter(c => c.id !== commodity.id));
+      return { merged: true };
+    }
+
+    // Rename / update commodity row
     const { error } = await supabase.from("commodities").update({
-      name: commodity.name,
+      name: newName,
       unit: commodity.unit
     }).eq("id", commodity.id);
 
-    if (!error) {
-      setCommodities(prev => prev.map(c => c.id === commodity.id ? commodity : c));
-    } else {
+    if (error) {
       console.error("Failed to update commodity:", error);
+      throw new Error(error.message);
     }
+
+    // Cascade renamed commodity across all dependent tables & local state
+    await cascadeNameChange(newName);
+
+    setCommodities(prev => prev.map(c => c.id === commodity.id ? { ...commodity, name: newName } : c));
+    return { merged: false };
   };
 
   const deleteCommodity = async (id: string) => {

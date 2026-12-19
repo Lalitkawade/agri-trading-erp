@@ -175,28 +175,88 @@ export default function TransactionsPage() {
       return;
     }
 
+    const stylesHtml = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
+      .map(el => el.outerHTML)
+      .join('\n');
+
     doc.open();
     doc.write(`
       <!DOCTYPE html>
       <html>
         <head>
+          <base href="${window.location.origin}/" />
           <title>Farmer Bill - ${selectedPurchase?.id || 'Receipt'}</title>
+          ${stylesHtml}
           <style>
-            @page { size: A4 portrait; margin: 8mm; }
+            @page { size: A4 portrait; margin: 0; }
             * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-            body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; margin: 0; padding: 0; background: white; color: black; }
+            html, body {
+              margin: 0 !important;
+              padding: 0 !important;
+              background: white !important;
+              color: black !important;
+              width: 100% !important;
+              height: 100% !important;
+              overflow: hidden !important;
+            }
+            @media print {
+              @page { size: A4 portrait; margin: 0; }
+              html, body {
+                margin: 0 !important;
+                padding: 0 !important;
+                width: 210mm !important;
+                height: 296mm !important;
+                background: white !important;
+                visibility: visible !important;
+                overflow: hidden !important;
+              }
+              body * {
+                visibility: visible !important;
+              }
+              .print\\:hidden { display: none !important; }
+            }
+            .print-wrapper {
+              display: flex !important;
+              flex-direction: column !important;
+              align-items: center !important;
+              justify-content: center !important;
+              width: 210mm !important;
+              height: 296mm !important;
+              margin: 0 auto !important;
+              padding: 0 !important;
+              gap: 3mm !important;
+            }
+            .print-wrapper > div {
+              box-shadow: none !important;
+              break-inside: avoid !important;
+              page-break-inside: avoid !important;
+              margin-top: 0 !important;
+              margin-bottom: 0 !important;
+            }
+            .receipt-copy {
+              width: 195mm !important;
+              height: 138mm !important;
+              max-height: 138mm !important;
+              overflow: hidden !important;
+              margin: 0 auto !important;
+            }
             table { width: 100%; border-collapse: collapse; }
-            .print\\:hidden { display: none !important; }
+            img { max-width: 100%; }
           </style>
         </head>
         <body>
-          ${printContent.innerHTML}
+          <div class="print-wrapper">
+            ${printContent.innerHTML}
+          </div>
         </body>
       </html>
     `);
     doc.close();
 
-    setTimeout(() => {
+    let printed = false;
+    const triggerPrint = () => {
+      if (printed) return;
+      printed = true;
       try {
         iframe.contentWindow?.focus();
         iframe.contentWindow?.print();
@@ -207,7 +267,25 @@ export default function TransactionsPage() {
           if (document.body.contains(iframe)) document.body.removeChild(iframe);
         }, 1500);
       }
-    }, 250);
+    };
+
+    const links = Array.from(doc.querySelectorAll('link[rel="stylesheet"]'));
+    const imgs = Array.from(doc.querySelectorAll('img'));
+    const waitPromises = [
+      ...links.map(link => new Promise<void>(resolve => {
+        if ((link as HTMLLinkElement).sheet) return resolve();
+        link.addEventListener('load', () => resolve(), { once: true });
+        link.addEventListener('error', () => resolve(), { once: true });
+      })),
+      ...imgs.map(img => new Promise<void>(resolve => {
+        if (img.complete) return resolve();
+        img.addEventListener('load', () => resolve(), { once: true });
+        img.addEventListener('error', () => resolve(), { once: true });
+      }))
+    ];
+
+    Promise.all(waitPromises).then(() => setTimeout(triggerPrint, 100));
+    setTimeout(triggerPrint, 1500);
   };
 
   return (
@@ -683,7 +761,7 @@ export default function TransactionsPage() {
                 <div className="flex flex-col gap-4 print:gap-0 w-fit shrink-0 items-center mx-auto" id="farmer-bill-printable">
 
                   {/* Original Copy */}
-                  <div className="bg-white shadow-md print:shadow-none shrink-0 p-4 border-2 border-black w-[195mm] h-[140mm] relative text-black flex flex-col">
+                  <div className="receipt-copy bg-white shadow-md print:shadow-none shrink-0 p-4 border-2 border-black w-[195mm] h-[140mm] print:h-[138mm] relative text-black flex flex-col">
                     <div className="absolute top-1 right-2 text-[10px] font-bold border border-black px-1.5 py-0.5 rounded uppercase bg-slate-100">शेतकरी प्रत (Original)</div>
                     <div className="font-sans text-xs flex-grow flex flex-col mt-1">
                       <div className="text-center border-b-2 border-black pb-1 mb-1 flex items-center justify-between">
@@ -694,6 +772,7 @@ export default function TransactionsPage() {
                           <p className="text-[9px] font-bold mb-0">|| श्री ||</p>
                           <h2 className="text-lg font-bold">दुर्वालक्ष्मी ट्रेडिंग कंपनी</h2>
                           <p className="text-[11px] font-semibold">शेतमाल खरेदी पावती / पट्टी</p>
+                          <p className="text-[10px] font-bold">मो. (Mob): 9359533840</p>
                         </div>
                         <div className="w-[45px] shrink-0 mr-2"></div>
                       </div>
@@ -792,7 +871,7 @@ export default function TransactionsPage() {
                   </div>
 
                   {/* Duplicate Copy */}
-                  <div className="bg-white shadow-md print:shadow-none shrink-0 p-4 border-2 border-black w-[195mm] h-[140mm] relative text-black flex flex-col font-sans">
+                  <div className="receipt-copy bg-white shadow-md print:shadow-none shrink-0 p-4 border-2 border-black w-[195mm] h-[140mm] print:h-[138mm] relative text-black flex flex-col font-sans">
                     <div className="absolute top-1 right-2 text-[10px] font-bold border border-black px-1.5 py-0.5 rounded uppercase bg-slate-100">कार्यालयीन प्रत (For Office)</div>
                     <div className="font-sans text-xs flex-grow flex flex-col mt-1">
                       <div className="text-center border-b-2 border-black pb-1 mb-1 flex items-center justify-between">
@@ -803,6 +882,7 @@ export default function TransactionsPage() {
                           <p className="text-[9px] font-bold mb-0">|| श्री ||</p>
                           <h2 className="text-lg font-bold">दुर्वालक्ष्मी ट्रेडिंग कंपनी</h2>
                           <p className="text-[11px] font-semibold">शेतमाल खरेदी पावती / पट्टी</p>
+                          <p className="text-[10px] font-bold">मो. (Mob): 9359533840</p>
                         </div>
                         <div className="w-[45px] shrink-0 mr-2"></div>
                       </div>

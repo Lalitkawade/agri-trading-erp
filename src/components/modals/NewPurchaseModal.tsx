@@ -421,11 +421,11 @@ export default function NewPurchaseModal({ isOpen, onClose }: NewPurchaseModalPr
               </div>
 
               {/* Document */}
-              <div className="w-full flex bg-gray-300 p-4 sm:p-8 rounded-b-xl print:bg-white print:p-0 print:rounded-none overflow-x-auto print:overflow-visible">
-                <div className="flex flex-col gap-4 print:gap-0 w-fit shrink-0 items-center mx-auto">
+              <div className="w-full flex bg-gray-300 p-4 sm:p-8 rounded-b-xl print:bg-white print:p-0 print:rounded-none overflow-x-auto print:overflow-visible print:justify-center print:items-center print:min-h-[296mm]">
+                <div className="flex flex-col gap-4 print:gap-[3mm] w-fit shrink-0 items-center justify-center mx-auto">
 
                   {/* Original Copy */}
-                  <div className="bg-white shadow-2xl print:shadow-none shrink-0 p-4 border-2 border-black w-[195mm] h-[140mm] relative text-black flex flex-col">
+                  <div className="bg-white shadow-2xl print:shadow-none shrink-0 p-4 border-2 border-black w-[195mm] h-[140mm] print:h-[138mm] relative text-black flex flex-col">
                     <div className="absolute top-1 right-2 text-[10px] font-bold border border-black px-1.5 py-0.5 rounded uppercase bg-slate-100">शेतकरी प्रत (Original)</div>
                     <div className="font-sans text-xs flex-grow flex flex-col mt-1">
                       <div className="text-center border-b-2 border-black pb-1 mb-1 flex items-center justify-between">
@@ -436,6 +436,7 @@ export default function NewPurchaseModal({ isOpen, onClose }: NewPurchaseModalPr
                           <p className="text-[9px] font-bold mb-0">|| श्री ||</p>
                           <h2 className="text-lg font-bold">दुर्वालक्ष्मी ट्रेडिंग कंपनी</h2>
                           <p className="text-[11px] font-semibold">शेतमाल खरेदी पावती / पट्टी</p>
+                          <p className="text-[10px] font-bold">मो. (Mob): 9359533840</p>
                         </div>
                         <div className="w-[45px] shrink-0 mr-2"></div>
                       </div>
@@ -542,7 +543,7 @@ export default function NewPurchaseModal({ isOpen, onClose }: NewPurchaseModalPr
                   </div>
 
                   {/* Duplicate Copy */}
-                  <div className="bg-white shadow-2xl print:shadow-none shrink-0 p-4 border-2 border-black w-[195mm] h-[140mm] relative text-black flex flex-col font-sans">
+                  <div className="bg-white shadow-2xl print:shadow-none shrink-0 p-4 border-2 border-black w-[195mm] h-[140mm] print:h-[138mm] relative text-black flex flex-col font-sans">
                     <div className="absolute top-1 right-2 text-[10px] font-bold border border-black px-1.5 py-0.5 rounded uppercase bg-slate-100">कार्यालयीन प्रत (For Office)</div>
                     <div className="font-sans text-xs flex-grow flex flex-col mt-1">
                       <div className="text-center border-b-2 border-black pb-1 mb-1 flex items-center justify-between">
@@ -553,6 +554,7 @@ export default function NewPurchaseModal({ isOpen, onClose }: NewPurchaseModalPr
                           <p className="text-[9px] font-bold mb-0">|| श्री ||</p>
                           <h2 className="text-lg font-bold">दुर्वालक्ष्मी ट्रेडिंग कंपनी</h2>
                           <p className="text-[11px] font-semibold">शेतमाल खरेदी पावती / पट्टी</p>
+                          <p className="text-[10px] font-bold">मो. (Mob): 9359533840</p>
                         </div>
                         <div className="w-[45px] shrink-0 mr-2"></div>
                       </div>

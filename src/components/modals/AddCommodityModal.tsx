@@ -23,12 +23,18 @@ const COMMON_PRESETS = [
 ];
 
 export default function AddCommodityModal({ isOpen, onClose, initialData }: AddCommodityModalProps) {
-  const { addCommodity, updateCommodity } = useStore();
+  const { commodities, addCommodity, updateCommodity } = useStore();
   const [newCommodity, setNewCommodity] = useState({ 
     name: initialData?.name || "", 
     standardUnit: initialData?.unit || "Kg" 
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const normalizedInputName = newCommodity.name.trim().toUpperCase();
+  const duplicateCommodity = initialData?.id
+    ? commodities.find(c => c.id !== initialData.id && c.name.trim().toUpperCase() === normalizedInputName)
+    : commodities.find(c => c.name.trim().toUpperCase() === normalizedInputName);
+  const isNameChanged = !!initialData?.id && normalizedInputName !== "" && normalizedInputName !== initialData.name.trim().toUpperCase();
 
   useEffect(() => {
     if (initialData) {
@@ -49,16 +55,33 @@ export default function AddCommodityModal({ isOpen, onClose, initialData }: AddC
     try {
       setIsSubmitting(true);
       if (initialData?.id) {
-        // Edit Flow
-        await updateCommodity({
-          id: initialData.id,
-          name: trimmedName.toUpperCase(),
-          unit: newCommodity.standardUnit || "Kg"
-        });
+        // Edit Flow (rename everywhere, or merge if target name already exists)
+        if (duplicateCommodity) {
+          const confirmed = confirm(
+            `"${duplicateCommodity.name}" already exists in Commodities.\n\nDo you want to merge all records (purchases, sales, and agent orders) from "${initialData.name}" into "${duplicateCommodity.name}" and remove the duplicate "${initialData.name}" entry?`
+          );
+          if (!confirmed) {
+            return;
+          }
+        }
+
+        await updateCommodity(
+          {
+            id: initialData.id,
+            name: normalizedInputName,
+            unit: newCommodity.standardUnit || "Kg"
+          },
+          duplicateCommodity ? { mergeIntoId: duplicateCommodity.id } : undefined
+        );
       } else {
         // Create Flow
+        if (duplicateCommodity) {
+          alert(`"${duplicateCommodity.name}" already exists in Commodities. Edit the existing entry instead.`);
+          return;
+        }
+
         const { data, error } = await supabase.from("commodities").insert([{
-          name: trimmedName.toUpperCase(),
+          name: normalizedInputName,
           unit: newCommodity.standardUnit || "Kg"
         }]).select().single();
 
@@ -123,6 +146,21 @@ export default function AddCommodityModal({ isOpen, onClose, initialData }: AddC
             placeholder="e.g. KANDA, BATATA, SOYBEAN"
             className="w-full bg-slate-50 border border-slate-200 focus:bg-white rounded-xl px-4 py-2.5 text-sm font-semibold outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all text-slate-900 placeholder:text-slate-400 uppercase"
           />
+          {initialData?.id && duplicateCommodity && (
+            <p className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mt-2">
+              &ldquo;{duplicateCommodity.name}&rdquo; already exists. Saving will merge all {initialData.name} records (purchases, sales, agent orders) into {duplicateCommodity.name} and remove the duplicate entry.
+            </p>
+          )}
+          {initialData?.id && !duplicateCommodity && isNameChanged && (
+            <p className="text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 mt-2">
+              Renaming will automatically update {initialData.name} → {normalizedInputName} across all purchases, sales, and agent orders.
+            </p>
+          )}
+          {!initialData?.id && duplicateCommodity && (
+            <p className="text-[11px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2 mt-2">
+              &ldquo;{duplicateCommodity.name}&rdquo; already exists in your catalog.
+            </p>
+          )}
         </div>
 
         <div>
@@ -161,7 +199,7 @@ export default function AddCommodityModal({ isOpen, onClose, initialData }: AddC
             ) : (
               <>
                 <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                {initialData ? "Save Changes" : "Save Commodity"}
+                {initialData ? (duplicateCommodity ? "Merge & Update" : "Save Changes") : "Save Commodity"}
               </>
             )}
           </button>

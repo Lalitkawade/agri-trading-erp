@@ -11,7 +11,7 @@ interface ViewPurchasesModalProps {
 }
 
 export default function ViewPurchasesModal({ isOpen, onClose, requirement }: ViewPurchasesModalProps) {
-  const { purchases, farmers, commodities, agents } = useStore();
+  const { purchases, farmers, commodities, agents, transactions } = useStore();
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
 
   useEffect(() => {
@@ -46,6 +46,73 @@ export default function ViewPurchasesModal({ isOpen, onClose, requirement }: Vie
 
   const linkedPurchases = purchases.filter(p => p.agent_requirement_id === requirement.id);
 
+  const parseLocalDate = (dateStr?: string) => {
+    if (!dateStr) return null;
+    const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(dateStr);
+    const d = new Date(isDateOnly ? `${dateStr}T00:00:00` : dateStr);
+    return isNaN(d.getTime()) ? null : d;
+  };
+
+  const getPurchaseDayLabel = (dateStr?: string) => {
+    const d = parseLocalDate(dateStr);
+    if (!d) return "";
+    return d.toLocaleDateString('en-US', { weekday: 'short' });
+  };
+
+  const getPurchaseFullDayLabel = (dateStr?: string) => {
+    const d = parseLocalDate(dateStr);
+    if (!d) return "";
+    return d.toLocaleDateString('en-US', { weekday: 'long' });
+  };
+
+  const getPurchaseTimeLabel = (isoStr?: string) => {
+    if (!isoStr) return "";
+    const d = new Date(isoStr);
+    if (isNaN(d.getTime())) return "";
+    return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+  };
+
+  const sortedPurchaseDates = Array.from(
+    new Set(
+      linkedPurchases
+        .map(p => p.date)
+        .filter((d): d is string => Boolean(parseLocalDate(d)))
+    )
+  ).sort((a, b) => (parseLocalDate(a)?.getTime() || 0) - (parseLocalDate(b)?.getTime() || 0));
+
+  const formatLocalDate = (dateStr?: string) => {
+    const d = parseLocalDate(dateStr);
+    return d ? d.toLocaleDateString() : "-";
+  };
+
+  const purchaseDateLabel =
+    sortedPurchaseDates.length === 0
+      ? formatLocalDate(requirement.date)
+      : sortedPurchaseDates.length === 1
+      ? formatLocalDate(sortedPurchaseDates[0])
+      : `${formatLocalDate(sortedPurchaseDates[0])} - ${formatLocalDate(sortedPurchaseDates[sortedPurchaseDates.length - 1])}`;
+
+  const headerDayTimeSub = (() => {
+    if (sortedPurchaseDates.length === 1) {
+      const day = getPurchaseFullDayLabel(sortedPurchaseDates[0]);
+      const latestCreated = linkedPurchases
+        .map(p => p.created_at)
+        .filter((t): t is string => Boolean(t) && !isNaN(new Date(t).getTime()))
+        .sort((a, b) => new Date(b).getTime() - new Date(a).getTime())[0];
+      const time = getPurchaseTimeLabel(latestCreated);
+      return [day, time].filter(Boolean).join(" • ");
+    }
+    if (sortedPurchaseDates.length === 0 && requirement.date) {
+      const day = getPurchaseFullDayLabel(requirement.date);
+      const time = getPurchaseTimeLabel(requirement.created_at);
+      return [day, time].filter(Boolean).join(" • ");
+    }
+    if (sortedPurchaseDates.length > 1) {
+      return `${getPurchaseDayLabel(sortedPurchaseDates[0])} – ${getPurchaseDayLabel(sortedPurchaseDates[sortedPurchaseDates.length - 1])}`;
+    }
+    return "";
+  })();
+
   const getFarmerName = (farmerId: string) => {
     return farmers.find(f => f.id === farmerId)?.name || "Unknown Farmer";
   };
@@ -53,6 +120,21 @@ export default function ViewPurchasesModal({ isOpen, onClose, requirement }: Vie
   const totalWeight = linkedPurchases.reduce((sum, p) => sum + (Number(p.gross_weight) || 0), 0);
   const totalCost = linkedPurchases.reduce((sum, p) => sum + (Number(p.net_purchase_amount) || Number(p.total_amount) || 0), 0);
   const avgRate = totalWeight > 0 ? totalCost / totalWeight : 0;
+
+  const parseTxnAmount = (amt: string | number) => Number(String(amt ?? 0).replace(/[^0-9.]/g, '')) || 0;
+  const agentTxns = (transactions || []).filter(t => t.entity_id === requirement.agent_id);
+  const advanceReceived = agentTxns
+    .filter(t => t.type === "Advance")
+    .reduce((sum, t) => sum + parseTxnAmount(t.amount), 0);
+  const paymentsReceived = agentTxns
+    .filter(t => t.type === "Payment")
+    .reduce((sum, t) => sum + parseTxnAmount(t.amount), 0);
+  const settlementsPaid = agentTxns
+    .filter(t => t.type === "Settlement")
+    .reduce((sum, t) => sum + parseTxnAmount(t.amount), 0);
+  const netReceived = advanceReceived + paymentsReceived - settlementsPaid;
+  const creditAmount = totalCost - netReceived;
+  const formatINR = (val: number) => `₹ ${val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   const handleDownloadPdf = async () => {
     // @ts-ignore
@@ -130,7 +212,7 @@ export default function ViewPurchasesModal({ isOpen, onClose, requirement }: Vie
       pdf.addImage(dataUrl, 'JPEG', 0, 0, pdfWidth, pdfHeight);
       const pdfBlob = pdf.output('blob');
       const file = new File([pdfBlob], `${fileName}.pdf`, { type: 'application/pdf' });
-      const textMessage = `Hello ${agentName},\n\nHere is the Procurement Statement for ${requirement.commodity} (Order ID: ${requirement.id.substring(0, 6).toUpperCase()}):\n• Total Weight Procured: ${totalWeight.toLocaleString()} ${reqUnit}\n• Average Rate: ₹ ${avgRate.toFixed(2)} / ${reqUnit}\n• Total Amount: ₹ ${totalCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\n• Farmer Lots: ${linkedPurchases.length}\n\nPlease find the detailed statement attached.`;
+      const textMessage = `Hello ${agentName},\n\nHere is the Procurement Statement for ${requirement.commodity} (Order ID: ${requirement.id.substring(0, 6).toUpperCase()}):\n• Total Weight Procured: ${totalWeight.toLocaleString()} ${reqUnit}\n• Average Rate: ₹ ${avgRate.toFixed(2)} / ${reqUnit}\n• Total Amount: ${formatINR(totalCost)}\n• Advance Received: ${formatINR(advanceReceived)}${paymentsReceived > 0 ? `\n• Other Payments Received: ${formatINR(paymentsReceived)}` : ''}${settlementsPaid > 0 ? `\n• Settlement Paid / Refund: ${formatINR(settlementsPaid)}` : ''}\n• ${creditAmount > 0 ? 'Credit Amount (Due)' : creditAmount < 0 ? 'Advance Balance (Cr)' : 'Balance'}: ${formatINR(Math.abs(creditAmount))}${creditAmount === 0 ? ' (Settled)' : ''}\n• Farmer Lots: ${linkedPurchases.length}\n\nPlease find the detailed statement attached.`;
 
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({
@@ -252,12 +334,61 @@ export default function ViewPurchasesModal({ isOpen, onClose, requirement }: Vie
             <span className="text-[11px] font-bold text-emerald-700 uppercase tracking-wider">Total Amount</span>
             <div className="mt-1">
               <span className="text-lg font-black text-emerald-900 block truncate">
-                ₹ {totalCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                {formatINR(totalCost)}
               </span>
               <span className="text-xs font-medium text-emerald-700/80">
                 Procurement Cost
               </span>
             </div>
+          </div>
+        </div>
+
+        {/* Advance Received & Credit Amount Summary */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 print:hidden">
+          <div className="bg-indigo-50/70 border border-indigo-200/80 rounded-2xl p-4 flex items-center justify-between gap-3">
+            <div>
+              <span className="text-[11px] font-bold text-indigo-700 uppercase tracking-wider block">Advance Received</span>
+              <span className="text-xs font-medium text-indigo-600/80">
+                {paymentsReceived > 0
+                  ? `Plus ${formatINR(paymentsReceived)} other payment${settlementsPaid > 0 ? `, less ${formatINR(settlementsPaid)} refund` : ''}`
+                  : settlementsPaid > 0
+                  ? `Less ${formatINR(settlementsPaid)} refund / settlement paid`
+                  : "From Agent Ledger"}
+              </span>
+            </div>
+            <span className="text-xl font-black text-indigo-900 whitespace-nowrap">
+              {formatINR(advanceReceived)}
+            </span>
+          </div>
+
+          <div className={`border rounded-2xl p-4 flex items-center justify-between gap-3 ${
+            creditAmount > 0
+              ? 'bg-rose-50/80 border-rose-200/80'
+              : creditAmount < 0
+              ? 'bg-teal-50/80 border-teal-200/80'
+              : 'bg-slate-50 border-slate-200'
+          }`}>
+            <div>
+              <span className={`text-[11px] font-bold uppercase tracking-wider block ${
+                creditAmount > 0 ? 'text-rose-700' : creditAmount < 0 ? 'text-teal-700' : 'text-slate-600'
+              }`}>
+                {creditAmount > 0 ? 'Credit Amount (Due)' : creditAmount < 0 ? 'Advance Balance (Cr)' : 'Credit Amount'}
+              </span>
+              <span className={`text-xs font-medium ${
+                creditAmount > 0 ? 'text-rose-600/80' : creditAmount < 0 ? 'text-teal-600/80' : 'text-slate-500'
+              }`}>
+                {creditAmount > 0
+                  ? 'Receivable after advance'
+                  : creditAmount < 0
+                  ? 'Remaining advance with us'
+                  : 'Fully Settled (Nil)'}
+              </span>
+            </div>
+            <span className={`text-xl font-black whitespace-nowrap ${
+              creditAmount > 0 ? 'text-rose-900' : creditAmount < 0 ? 'text-teal-900' : 'text-slate-800'
+            }`}>
+              {formatINR(Math.abs(creditAmount))}
+            </span>
           </div>
         </div>
 
@@ -281,7 +412,10 @@ export default function ViewPurchasesModal({ isOpen, onClose, requirement }: Vie
               <span className="inline-block bg-slate-900 text-white font-extrabold text-[11px] px-3 py-1 rounded-lg uppercase tracking-wider mb-1">
                 Procurement Statement
               </span>
-              <p className="text-xs text-slate-400 font-medium">Date: {new Date().toLocaleDateString()}</p>
+              <p className="text-xs text-slate-600 font-semibold">Date: {purchaseDateLabel}</p>
+              {headerDayTimeSub && (
+                <p className="text-[10px] text-slate-400 font-medium mt-0.5">{headerDayTimeSub}</p>
+              )}
             </div>
           </div>
 
@@ -327,7 +461,15 @@ export default function ViewPurchasesModal({ isOpen, onClose, requirement }: Vie
                   <tr key={purchase.id} className="hover:bg-slate-50/70 transition-colors">
                     <td className="px-3.5 py-2 text-center text-slate-400 font-mono text-[11px]">{index + 1}</td>
                     <td className="px-3.5 py-2 text-slate-700 font-semibold whitespace-nowrap">
-                      {new Date(purchase.date).toLocaleDateString()}
+                      <div>{formatLocalDate(purchase.date)}</div>
+                      {(() => {
+                        const day = getPurchaseDayLabel(purchase.date);
+                        const time = getPurchaseTimeLabel(purchase.created_at);
+                        const sub = [day, time].filter(Boolean).join(" • ");
+                        return sub ? (
+                          <div className="text-[10px] font-medium text-slate-400 mt-0.5">{sub}</div>
+                        ) : null;
+                      })()}
                     </td>
                     <td className="px-3.5 py-2 font-bold text-slate-900">
                       {getFarmerName(purchase.farmer_id)}
@@ -371,6 +513,42 @@ export default function ViewPurchasesModal({ isOpen, onClose, requirement }: Vie
                 </tfoot>
               )}
             </table>
+          </div>
+
+          {/* Payment & Credit Summary (Included in Print / PDF / WhatsApp) */}
+          <div className="flex justify-end">
+            <div className="w-full sm:w-80 rounded-xl border border-slate-200 bg-slate-50/80 p-4 text-xs space-y-2">
+              <div className="flex justify-between items-center text-slate-700">
+                <span className="font-semibold">Total Procurement Amount</span>
+                <span className="font-bold text-slate-900">{formatINR(totalCost)}</span>
+              </div>
+              <div className="flex justify-between items-center text-indigo-700">
+                <span className="font-semibold">Advance Received</span>
+                <span className="font-bold">
+                  {advanceReceived > 0 ? `- ${formatINR(advanceReceived)}` : formatINR(0)}
+                </span>
+              </div>
+              {paymentsReceived > 0 && (
+                <div className="flex justify-between items-center text-emerald-700">
+                  <span className="font-semibold">Other Payments Received</span>
+                  <span className="font-bold">- {formatINR(paymentsReceived)}</span>
+                </div>
+              )}
+              {settlementsPaid > 0 && (
+                <div className="flex justify-between items-center text-amber-700">
+                  <span className="font-semibold">Settlement Paid / Refund</span>
+                  <span className="font-bold">+ {formatINR(settlementsPaid)}</span>
+                </div>
+              )}
+              <div className={`flex justify-between items-center pt-2 border-t border-slate-300 text-sm font-black ${
+                creditAmount > 0 ? 'text-rose-700' : creditAmount < 0 ? 'text-teal-700' : 'text-slate-800'
+              }`}>
+                <span>
+                  {creditAmount > 0 ? 'Credit Amount (Due)' : creditAmount < 0 ? 'Advance Balance (Cr)' : 'Credit Amount (Settled)'}
+                </span>
+                <span>{formatINR(Math.abs(creditAmount))}</span>
+              </div>
+            </div>
           </div>
 
           {/* Signatures & Footer Note */}
