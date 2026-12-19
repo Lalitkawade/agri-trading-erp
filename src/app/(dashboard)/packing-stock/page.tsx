@@ -387,6 +387,11 @@ export default function PackingStockPage() {
     }
 
     const currentStock = itemStats.get(moveItemId)?.current || 0;
+    if (moveType === "OUT" && currentStock <= 0) {
+      const item = itemMap.get(moveItemId);
+      alert(`${item?.name || "This item"} has no stock available (0 ${item?.unit || ""}). Please add stock first.`);
+      return;
+    }
     if (moveType === "OUT" && qtyNum > currentStock) {
       const item = itemMap.get(moveItemId);
       const ok = confirm(
@@ -823,7 +828,9 @@ export default function PackingStockPage() {
                       <button
                         type="button"
                         onClick={() => openMoveModal("OUT", item.id)}
-                        className="py-2 bg-amber-50 hover:bg-amber-600 text-amber-800 hover:text-white border border-amber-200 hover:border-amber-600 rounded-xl text-xs font-bold transition-all"
+                        disabled={st.current <= 0}
+                        title={st.current <= 0 ? "Out of stock" : "Record used quantity"}
+                        className="py-2 bg-amber-50 hover:bg-amber-600 text-amber-800 hover:text-white border border-amber-200 hover:border-amber-600 rounded-xl text-xs font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-amber-50 disabled:hover:text-amber-800 disabled:hover:border-amber-200"
                       >
                         − Use Qty
                       </button>
@@ -1052,11 +1059,15 @@ export default function PackingStockPage() {
               required
             >
               <option value="">Choose item...</option>
-              {items.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name} (Available: {(itemStats.get(item.id)?.current || 0).toLocaleString("en-IN")} {item.unit})
-                </option>
-              ))}
+              {items.map((item) => {
+                const avail = itemStats.get(item.id)?.current || 0;
+                const isDisabled = moveType === "OUT" && avail <= 0;
+                return (
+                  <option key={item.id} value={item.id} disabled={isDisabled}>
+                    {item.name} ({isDisabled ? "Out of stock" : `Available: ${avail.toLocaleString("en-IN")} ${item.unit}`})
+                  </option>
+                );
+              })}
             </select>
           </div>
 
@@ -1082,10 +1093,11 @@ export default function PackingStockPage() {
                 type="number"
                 min="0.01"
                 step="any"
+                disabled={moveType === "OUT" && selectedMoveCurrent <= 0}
                 value={moveQty}
                 onChange={(e) => setMoveQty(e.target.value)}
-                placeholder="e.g. 50"
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 rounded-xl text-sm font-bold text-slate-900 outline-none"
+                placeholder={moveType === "OUT" && selectedMoveCurrent <= 0 ? "Out of stock" : "e.g. 50"}
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 rounded-xl text-sm font-bold text-slate-900 outline-none disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
                 required
               />
             </div>

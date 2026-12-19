@@ -83,7 +83,7 @@ interface StoreState {
   deleteAgentRequirement: (id: string) => Promise<void>;
   
   agentDispatches: any[];
-  addAgentDispatch: (dispatch: any) => Promise<void>;
+  addAgentDispatch: (dispatch: any) => Promise<any>;
   updateAgentDispatchMarketFee: (id: string, percent: number, is_paid: boolean) => Promise<void>;
   deleteAgentDispatch: (id: string) => Promise<void>;
 
@@ -693,11 +693,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           await updateAgentBalance(agentId, -dispatch.total_amount);
         }
 
+        return data;
       } else {
         console.error("Failed to add agent dispatch", error);
+        return null;
       }
     } catch (error) {
       console.error("Failed to add agent dispatch", error);
+      return null;
     }
   };
 
@@ -731,6 +734,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // Reverse the ledger entry and update local transactions
       await supabase.from("ledger_entries").delete().eq("reference_id", id);
       setTransactions(prev => prev.filter(tx => tx.reference_id !== id));
+
+      // Restore any packing stock deductions linked to this dispatch
+      const dispatchRef = `Ref:${id.slice(0, 8).toUpperCase()}`;
+      await supabase.from("packing_stock_logs").delete().ilike("notes", `%${dispatchRef}%`);
       
       // Reverse the balance impact (we subtracted total_amount during dispatch, so add it back)
       const req = agentRequirements.find((r: any) => r.id === dispatch.agent_requirement_id);
